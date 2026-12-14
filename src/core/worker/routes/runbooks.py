@@ -9,13 +9,10 @@ import subprocess
 import tempfile
 from typing import Any, Optional
 
-import azure.functions as func
-from core.config import QUEUE_NAME, STORAGE_CONNECTION, WORKER_TEAM
+from core.config import WORKER_TEAM
 from utils import _format_requested_at
 
 from core import executor, registry, reporting
-
-bp = func.Blueprint()
 
 
 def _short_error(e: Exception, max_len: int = 160) -> str:
@@ -71,9 +68,8 @@ def _inspect_duplicate_runs(items: list[Any], payload: Any) -> Optional[str]:
     return None
 
 
-@bp.queue_trigger(arg_name="msg", queue_name=QUEUE_NAME, connection=STORAGE_CONNECTION)
-def process_runbook(msg: func.QueueMessage) -> None:
-    payload = json.loads(msg.get_body().decode("utf-8"))
+def process_runbook(raw_payload: str) -> None:
+    payload = json.loads(raw_payload)
     exec_id = payload.get("exec_id") or ""
     initiator = str(payload.get("initiator") or payload.get("oncall") or "SYSTEM")
     log_prefix = f"[{exec_id}] [initiator={initiator}]"

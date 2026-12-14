@@ -4,33 +4,23 @@ import json
 import logging
 from datetime import datetime, timezone
 
-import azure.functions as func
 from core.config import (
-    AUTH,
     DEFAULT_TEAM,
     TABLE_SCHEDULES,
     TABLE_SCHEMAS,
     TABLE_TEAMS,
     TABLE_USERS,
 )
+from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
+from fastapi import APIRouter, Request
 from utils import as_bool, create_cors_response
 
 from core import audit, security, storage, team_access
 
-bp = func.Blueprint()
+router = APIRouter()
 
 
-@bp.route(
-    route="teams",
-    methods=[
-        func.HttpMethod.GET,
-        func.HttpMethod.POST,
-        func.HttpMethod.DELETE,
-        func.HttpMethod.OPTIONS,
-    ],
-    auth_level=AUTH,
-)
-def teams_management(req: func.HttpRequest) -> func.HttpResponse:
+def teams_management(req: HttpRequest) -> HttpResponse:
     if req.method == "OPTIONS":
         return create_cors_response()
 
@@ -39,7 +29,7 @@ def teams_management(req: func.HttpRequest) -> func.HttpResponse:
         return error_res
 
     if req.method in {"POST", "DELETE"} and not team_access.is_admin(session):
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Admin role required"}),
             status_code=403,
             mimetype="application/json",
@@ -82,7 +72,7 @@ def teams_management(req: func.HttpRequest) -> func.HttpResponse:
                 for entity in visible
                 if team_access.normalize_team(entity.get("RowKey")) != DEFAULT_TEAM
             )
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps(teams, ensure_ascii=False),
                 status_code=200,
                 mimetype="application/json",
@@ -90,7 +80,7 @@ def teams_management(req: func.HttpRequest) -> func.HttpResponse:
             )
         except Exception as e:
             logging.error(f"Failed to list teams: {e}")
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": "Failed to fetch teams"}), status_code=500
             )
 
@@ -98,12 +88,12 @@ def teams_management(req: func.HttpRequest) -> func.HttpResponse:
         try:
             body = req.get_json()
             if not isinstance(body, dict):
-                return func.HttpResponse(
+                return HttpResponse(
                     json.dumps({"error": "Invalid request body"}), status_code=400
                 )
             team_id = team_access.normalize_team(body.get("id") or body.get("name"))
             if team_id == DEFAULT_TEAM or not team_id:
-                return func.HttpResponse(
+                return HttpResponse(
                     json.dumps({"error": "The default team is reserved"}),
                     status_code=400,
                 )
@@ -122,19 +112,19 @@ def teams_management(req: func.HttpRequest) -> func.HttpResponse:
                 target=team_id,
                 details=f"Name: {entity['name']}",
             )
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"success": True, "id": team_id}), status_code=200
             )
         except Exception as e:
             logging.error(f"Failed to save team: {e}")
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": "Failed to save team"}), status_code=500
             )
 
     if req.method == "DELETE":
         team_id = team_access.normalize_team(req.params.get("id"))
         if team_id == DEFAULT_TEAM:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": "The default team cannot be deleted"}),
                 status_code=400,
             )
@@ -144,7 +134,7 @@ def teams_management(req: func.HttpRequest) -> func.HttpResponse:
                     query_filter=f"team eq '{team_id}'"
                 )
                 if next(iter(rows), None):
-                    return func.HttpResponse(
+                    return HttpResponse(
                         json.dumps({"error": "Team is still assigned to resources"}),
                         status_code=409,
                     )
@@ -154,9 +144,19 @@ def teams_management(req: func.HttpRequest) -> func.HttpResponse:
                 action="TEAM_DELETE",
                 target=team_id,
             )
-            return func.HttpResponse(json.dumps({"success": True}), status_code=200)
+            return HttpResponse(json.dumps({"success": True}), status_code=200)
         except Exception as e:
             logging.error(f"Failed to delete team: {e}")
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": "Failed to delete team"}), status_code=500
             )
+
+
+@router.api_route(
+    "/teams",
+    methods=["GET", "POST", "DELETE", "OPTIONS"],
+    name="teams_management",
+)
+async def teams_management_route(request: Request):
+    req = await from_starlette(request)
+    return to_starlette(teams_management(req))

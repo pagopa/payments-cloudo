@@ -5,9 +5,9 @@ import logging
 import time
 from typing import Any, Optional, Union
 
-import azure.functions as func
 import escalation
 import worker_routing
+from core.http import HttpResponse, Out
 from models import Schema
 from services.execution_request import ExecutionRequest
 from services.smart_routing_api import SmartRoutingApi
@@ -237,7 +237,7 @@ def _notify_dispatch_failure(
     status_label: str,
     api_body: dict[str, Any],
     start_log: dict[str, Any],
-    log_table: func.Out[str],
+    log_table: Out,
     smart_routing: SmartRoutingApi,
 ) -> None:
     """Route the failure through smart routing and record where it was notified."""
@@ -290,9 +290,9 @@ def dispatch_to_worker(
     execution: ExecutionRequest,
     schema: Schema,
     workers: str,
-    log_table: func.Out[str],
+    log_table: Out,
     smart_routing: SmartRoutingApi,
-) -> func.HttpResponse:
+) -> HttpResponse:
     target_queue = worker_routing.worker_routing(workers, schema)
     if target_queue:
         status_code, api_body = _enqueue_run(execution, schema, target_queue)
@@ -335,7 +335,7 @@ def dispatch_to_worker(
             smart_routing,
         )
 
-    return func.HttpResponse(
+    return HttpResponse(
         build_response_body(
             status_code=status_code,
             schema=schema,

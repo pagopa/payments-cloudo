@@ -5,33 +5,17 @@ import logging
 import uuid
 from typing import Any
 
-import azure.functions as func
-from core.config import AUTH, STORAGE_CONN, TABLE_SCHEMAS
+from core.config import TABLE_SCHEMAS
+from core.http import HttpRequest, HttpResponse, Out, from_starlette, to_starlette
+from fastapi import APIRouter, Request
 from utils import create_cors_response
 
 from core import audit, security, storage, team_access
 
-bp = func.Blueprint()
+router = APIRouter()
 
 
-@bp.route(
-    route="schemas",
-    methods=[
-        func.HttpMethod.GET,
-        func.HttpMethod.POST,
-        func.HttpMethod.OPTIONS,
-        func.HttpMethod.DELETE,
-        func.HttpMethod.PUT,
-    ],
-    auth_level=AUTH,
-)
-@bp.table_input(arg_name="entities", table_name=TABLE_SCHEMAS, connection=STORAGE_CONN)
-@bp.table_output(
-    arg_name="outputTable", table_name=TABLE_SCHEMAS, connection=STORAGE_CONN
-)
-def runbook_schemas(
-    req: func.HttpRequest, entities: str, outputTable: func.Out[str]
-) -> func.HttpResponse:
+def runbook_schemas(req: HttpRequest, entities: str, outputTable: Out) -> HttpResponse:
     logging.debug(f"Processing {req.method} request for schemas.")
 
     if req.method == "OPTIONS":
@@ -42,7 +26,7 @@ def runbook_schemas(
         return error_res
 
     if req.method in ["POST", "PUT", "DELETE"] and session.get("role") == "VIEWER":
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Unauthorized: Viewer cannot modify schemas"}),
             status_code=403,
             mimetype="application/json",
@@ -71,7 +55,7 @@ def runbook_schemas(
                         item["team"] = team_access.entity_team(item)
             logging.debug(f"schemas: {str(schemas_data)}")
 
-            return func.HttpResponse(
+            return HttpResponse(
                 body=json.dumps(schemas_data),
                 status_code=200,
                 mimetype="application/json",
@@ -81,7 +65,7 @@ def runbook_schemas(
             )
         except Exception as e:
             logging.error(f"Error processing schemas: {str(e)}")
-            return func.HttpResponse(
+            return HttpResponse(
                 body=json.dumps({"error": "Failed to fetch schemas"}),
                 status_code=500,
                 mimetype="application/json",
@@ -91,7 +75,7 @@ def runbook_schemas(
         try:
             body = req.get_json()
             if not isinstance(body, dict):
-                return func.HttpResponse(
+                return HttpResponse(
                     body=json.dumps({"error": "Invalid request body"}),
                     status_code=400,
                     mimetype="application/json",
@@ -115,7 +99,7 @@ def runbook_schemas(
                     f"Existing schema not found: {existing_schema}, error: {str(e)}"
                 )
             if existing_schema is not None:
-                return func.HttpResponse(
+                return HttpResponse(
                     body=json.dumps(
                         {
                             "error": (
@@ -130,7 +114,7 @@ def runbook_schemas(
                 )
             team, team_error = team_access.requested_write_team(body, session)
             if team_error:
-                return func.HttpResponse(
+                return HttpResponse(
                     body=json.dumps({"error": team_error}), status_code=403
                 )
             new_entity = {
@@ -151,7 +135,7 @@ def runbook_schemas(
                 details=f"Name: {body.get('name')}, Runbook: {body.get('runbook')}",
             )
 
-            return func.HttpResponse(
+            return HttpResponse(
                 body=json.dumps(new_entity),
                 status_code=201,
                 mimetype="application/json",
@@ -162,7 +146,7 @@ def runbook_schemas(
             )
         except Exception as e:
             logging.error(f"Error creating schema: {str(e)}")
-            return func.HttpResponse(
+            return HttpResponse(
                 body=json.dumps({"error": "Failed to create schema"}),
                 status_code=400,
                 mimetype="application/json",
@@ -177,7 +161,7 @@ def runbook_schemas(
 
             body = req.get_json()
             if not isinstance(body, dict):
-                return func.HttpResponse(
+                return HttpResponse(
                     body=json.dumps({"error": "Invalid request body"}),
                     status_code=400,
                     mimetype="application/json",
@@ -186,7 +170,7 @@ def runbook_schemas(
             schema_id = body.get("id")
 
             if not schema_id:
-                return func.HttpResponse(
+                return HttpResponse(
                     body=json.dumps({"error": "Missing 'id' field"}),
                     status_code=400,
                     mimetype="application/json",
@@ -206,7 +190,7 @@ def runbook_schemas(
             if existing_entity and not team_access.can_modify_entity(
                 existing_entity, session
             ):
-                return func.HttpResponse(
+                return HttpResponse(
                     body=json.dumps({"error": "Schema belongs to another team"}),
                     status_code=403,
                 )
@@ -214,7 +198,7 @@ def runbook_schemas(
                 body, session, existing_entity
             )
             if team_error:
-                return func.HttpResponse(
+                return HttpResponse(
                     body=json.dumps({"error": team_error}), status_code=403
                 )
 
@@ -237,7 +221,7 @@ def runbook_schemas(
                 details=f"Name: {body.get('name')}",
             )
 
-            return func.HttpResponse(
+            return HttpResponse(
                 body=json.dumps(updated_entity),
                 status_code=200,
                 mimetype="application/json",
@@ -248,7 +232,7 @@ def runbook_schemas(
             )
         except Exception as e:
             logging.error(f"Error updating schema: {str(e)}")
-            return func.HttpResponse(
+            return HttpResponse(
                 body=json.dumps({"error": f"Failed to update schema: {str(e)}"}),
                 status_code=400,
                 mimetype="application/json",
@@ -272,7 +256,7 @@ def runbook_schemas(
                     pass
 
             if not schema_id:
-                return func.HttpResponse(
+                return HttpResponse(
                     body=json.dumps({"error": "Missing 'id' field in params or body"}),
                     status_code=400,
                     mimetype="application/json",
@@ -291,7 +275,7 @@ def runbook_schemas(
             if existing_entity and not team_access.can_modify_entity(
                 existing_entity, session
             ):
-                return func.HttpResponse(
+                return HttpResponse(
                     body=json.dumps({"error": "Schema belongs to another team"}),
                     status_code=403,
                 )
@@ -305,7 +289,7 @@ def runbook_schemas(
                 details=f"PartitionKey: {partition_key}",
             )
 
-            return func.HttpResponse(
+            return HttpResponse(
                 body=json.dumps(
                     {"message": "Schema deleted successfully", "id": schema_id}
                 ),
@@ -318,7 +302,7 @@ def runbook_schemas(
             )
         except Exception as e:
             logging.error(f"Error deleting schema: {str(e)}")
-            return func.HttpResponse(
+            return HttpResponse(
                 body=json.dumps({"error": f"Failed to delete schema: {str(e)}"}),
                 status_code=400,
                 mimetype="application/json",
@@ -327,7 +311,7 @@ def runbook_schemas(
                 },
             )
 
-    return func.HttpResponse(
+    return HttpResponse(
         body=json.dumps({"error": "Method not allowed"}),
         status_code=405,
         mimetype="application/json",
@@ -335,3 +319,17 @@ def runbook_schemas(
             "Access-Control-Allow-Origin": "*",
         },
     )
+
+
+@router.api_route(
+    "/schemas",
+    methods=["GET", "POST", "OPTIONS", "DELETE", "PUT"],
+    name="runbook_schemas",
+)
+async def runbook_schemas_route(request: Request):
+    req = await from_starlette(request)
+    entities = storage.query_table_rows(TABLE_SCHEMAS)
+    out = Out()
+    response = to_starlette(runbook_schemas(req, entities, out))
+    storage.flush_table_output(TABLE_SCHEMAS, out)
+    return response

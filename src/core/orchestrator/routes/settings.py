@@ -3,13 +3,14 @@
 import json
 import logging
 
-import azure.functions as func
-from core.config import AUTH, DEFAULT_TEAM, TABLE_SETTINGS, TABLE_TEAMS
+from core.config import DEFAULT_TEAM, TABLE_SETTINGS, TABLE_TEAMS
+from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
+from fastapi import APIRouter, Request
 from utils import as_bool, create_cors_response
 
 from core import audit, security, storage, team_access
 
-bp = func.Blueprint()
+router = APIRouter()
 
 
 def _build_operator_settings_update(
@@ -83,12 +84,7 @@ def _build_operator_settings_update(
     return updates
 
 
-@bp.route(
-    route="settings",
-    methods=[func.HttpMethod.GET, func.HttpMethod.POST, func.HttpMethod.OPTIONS],
-    auth_level=AUTH,
-)
-def settings_management(req: func.HttpRequest) -> func.HttpResponse:
+def settings_management(req: HttpRequest) -> HttpResponse:
     if req.method == "OPTIONS":
         return create_cors_response()
 
@@ -100,7 +96,7 @@ def settings_management(req: func.HttpRequest) -> func.HttpResponse:
         return error_res
 
     if session.get("role") not in ["ADMIN", "OPERATOR", "VIEWER"]:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps(
                 {"error": "Unauthorized: Admin, Operator or Viewer role required"}
             ),
@@ -113,7 +109,7 @@ def settings_management(req: func.HttpRequest) -> func.HttpResponse:
     if req.method == "POST" and session.get("role") != "ADMIN":
         # Operators may only edit the routing of their own non-default team.
         if session.get("role") != "OPERATOR" or operator_team == "default":
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps(
                     {"error": "Unauthorized: Admin role required to modify settings"}
                 ),
@@ -160,14 +156,14 @@ def settings_management(req: func.HttpRequest) -> func.HttpResponse:
                 }
                 if normalized_key in allowed_prefixes:
                     settings[key] = entity.get("value", "")
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps(settings),
                 status_code=200,
                 mimetype="application/json",
                 headers={"Access-Control-Allow-Origin": "*"},
             )
         except Exception:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({}),
                 status_code=200,
                 headers={"Access-Control-Allow-Origin": "*"},
@@ -212,14 +208,22 @@ def settings_management(req: func.HttpRequest) -> func.HttpResponse:
                 target="GLOBAL_CONFIG",
                 details=str(list(body.keys())),
             )
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"success": True}),
                 status_code=200,
                 headers={"Access-Control-Allow-Origin": "*"},
             )
         except Exception as e:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": str(e)}),
                 status_code=500,
                 headers={"Access-Control-Allow-Origin": "*"},
             )
+
+
+@router.api_route(
+    "/settings", methods=["GET", "POST", "OPTIONS"], name="settings_management"
+)
+async def settings_management_route(request: Request):
+    req = await from_starlette(request)
+    return to_starlette(settings_management(req))

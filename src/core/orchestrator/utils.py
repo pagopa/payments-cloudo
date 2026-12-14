@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional, Union
 from zoneinfo import ZoneInfo
 
-import azure.functions as func
+from core.http import HttpResponse
 
 # =========================
 # UTILS Functions
@@ -71,9 +71,9 @@ def create_cors_response(body=None, status_code=200, mimetype="application/json"
     }
 
     if body is None and status_code == 200:
-        return func.HttpResponse(status_code=status_code, headers=headers)
+        return HttpResponse(status_code=status_code, headers=headers)
 
-    return func.HttpResponse(
+    return HttpResponse(
         body=json.dumps(body, ensure_ascii=False)
         if isinstance(body, (dict, list))
         else body,

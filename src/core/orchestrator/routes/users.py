@@ -3,26 +3,17 @@
 import json
 from datetime import datetime, timezone
 
-import azure.functions as func
-from core.config import AUTH, DEFAULT_TEAM, TABLE_USERS
+from core.config import DEFAULT_TEAM, TABLE_USERS
+from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
+from fastapi import APIRouter, Request
 from utils import create_cors_response
 
 from core import audit, operators, security, storage, team_access
 
-bp = func.Blueprint()
+router = APIRouter()
 
 
-@bp.route(
-    route="users",
-    methods=[
-        func.HttpMethod.GET,
-        func.HttpMethod.POST,
-        func.HttpMethod.DELETE,
-        func.HttpMethod.OPTIONS,
-    ],
-    auth_level=AUTH,
-)
-def users_management(req: func.HttpRequest) -> func.HttpResponse:
+def users_management(req: HttpRequest) -> HttpResponse:
     if req.method == "OPTIONS":
         return create_cors_response()
 
@@ -32,7 +23,7 @@ def users_management(req: func.HttpRequest) -> func.HttpResponse:
         return error_res
 
     if session.get("role") not in ["ADMIN", "OPERATOR", "VIEWER"]:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps(
                 {"error": "Unauthorized: Admin, Operator or Viewer role required"}
             ),
@@ -42,7 +33,7 @@ def users_management(req: func.HttpRequest) -> func.HttpResponse:
         )
 
     if req.method in ["POST", "DELETE"] and session.get("role") == "VIEWER":
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Unauthorized: Viewer cannot modify users"}),
             status_code=403,
             mimetype="application/json",
@@ -75,14 +66,14 @@ def users_management(req: func.HttpRequest) -> func.HttpResponse:
                         "team": team_access.entity_team(e),
                     }
                 )
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps(users),
                 status_code=200,
                 mimetype="application/json",
                 headers={"Access-Control-Allow-Origin": "*"},
             )
         except Exception:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps([]),
                 status_code=200,
                 headers={"Access-Control-Allow-Origin": "*"},
@@ -93,7 +84,7 @@ def users_management(req: func.HttpRequest) -> func.HttpResponse:
             body = req.get_json()
             username = body.get("username")
             if not username:
-                return func.HttpResponse("Missing username", status_code=400)
+                return HttpResponse("Missing username", status_code=400)
             username = operators.resolve_user_row_key(table_client, username)
 
             # Check if user exists to preserve created_at
@@ -105,7 +96,7 @@ def users_management(req: func.HttpRequest) -> func.HttpResponse:
                     DEFAULT_TEAM,
                     team_access.session_team(session),
                 } and not team_access.is_admin(session):
-                    return func.HttpResponse(
+                    return HttpResponse(
                         json.dumps({"error": "User belongs to another team"}),
                         status_code=403,
                     )
@@ -137,9 +128,7 @@ def users_management(req: func.HttpRequest) -> func.HttpResponse:
                 body, session, existing_user if "existing_user" in locals() else None
             )
             if team_error:
-                return func.HttpResponse(
-                    json.dumps({"error": team_error}), status_code=403
-                )
+                return HttpResponse(json.dumps({"error": team_error}), status_code=403)
 
             import bcrypt
 
@@ -172,13 +161,13 @@ def users_management(req: func.HttpRequest) -> func.HttpResponse:
                 details=f"Role: {body.get('role')}, Email: {body.get('email')}",
             )
 
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"success": True}),
                 status_code=200,
                 headers={"Access-Control-Allow-Origin": "*"},
             )
         except Exception as e:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": str(e)}),
                 status_code=500,
                 headers={"Access-Control-Allow-Origin": "*"},
@@ -188,7 +177,7 @@ def users_management(req: func.HttpRequest) -> func.HttpResponse:
         try:
             username = req.params.get("username")
             if not username:
-                return func.HttpResponse("Missing username", status_code=400)
+                return HttpResponse("Missing username", status_code=400)
             username = operators.resolve_user_row_key(table_client, username)
             existing_user = table_client.get_entity(
                 partition_key="Operator", row_key=username
@@ -197,7 +186,7 @@ def users_management(req: func.HttpRequest) -> func.HttpResponse:
                 DEFAULT_TEAM,
                 team_access.session_team(session),
             } and not team_access.is_admin(session):
-                return func.HttpResponse(
+                return HttpResponse(
                     json.dumps({"error": "User belongs to another team"}),
                     status_code=403,
                 )
@@ -211,14 +200,24 @@ def users_management(req: func.HttpRequest) -> func.HttpResponse:
                 details="Identity destroyed",
             )
 
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"success": True}),
                 status_code=200,
                 headers={"Access-Control-Allow-Origin": "*"},
             )
         except Exception as e:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": str(e)}),
                 status_code=500,
                 headers={"Access-Control-Allow-Origin": "*"},
             )
+
+
+@router.api_route(
+    "/users",
+    methods=["GET", "POST", "DELETE", "OPTIONS"],
+    name="users_management",
+)
+async def users_management_route(request: Request):
+    req = await from_starlette(request)
+    return to_starlette(users_management(req))

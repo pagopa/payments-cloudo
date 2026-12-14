@@ -3,9 +3,9 @@
 import json
 from unittest.mock import MagicMock
 
-import azure.functions as func
 import pytest
 import worker_routing
+from core.http import HttpRequest, Out
 from routes import dev_testrun
 
 from core import audit, security, storage
@@ -13,7 +13,7 @@ from core import audit, security, storage
 EXEC_ID = "a1b2c3d4-0000-0000-0000-000000000000"
 
 
-class FakeOut(func.Out):
+class FakeOut(Out):
     def __init__(self):
         self.value = None
 
@@ -69,7 +69,7 @@ def post_test_run(**fields):
     body = {"script": "echo hi", "capability": "cap", "body": {}, **fields}
     log_table = FakeOut()
     response = dev_testrun.dev_test_run(
-        func.HttpRequest(
+        HttpRequest(
             method="POST",
             url="https://x/api/dev/testrun",
             body=json.dumps(body).encode(),

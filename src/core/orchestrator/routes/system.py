@@ -3,14 +3,13 @@
 import json
 import os
 
-import azure.functions as func
-from core.config import AUTH
+from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
+from fastapi import APIRouter, Request
 
-bp = func.Blueprint()
+router = APIRouter()
 
 
-@bp.route(route="features", auth_level=AUTH)
-def features(req: func.HttpRequest) -> func.HttpResponse:
+def features(req: HttpRequest) -> HttpResponse:
     """Expose feature flags to frontend"""
 
     feature_dev_enabled = os.getenv("FEATURE_DEV", "false").lower() == "true"
@@ -21,11 +20,10 @@ def features(req: func.HttpRequest) -> func.HttpResponse:
         },
         ensure_ascii=False,
     )
-    return func.HttpResponse(body, status_code=200, mimetype="application/json")
+    return HttpResponse(body, status_code=200, mimetype="application/json")
 
 
-@bp.route(route="healthz", auth_level=AUTH)
-def heartbeat(req: func.HttpRequest) -> func.HttpResponse:
+def heartbeat(req: HttpRequest) -> HttpResponse:
     import utils
 
     now_utc = utils.utc_now_iso()
@@ -37,9 +35,21 @@ def heartbeat(req: func.HttpRequest) -> func.HttpResponse:
         },
         ensure_ascii=False,
     )
-    return func.HttpResponse(
+    return HttpResponse(
         body,
         status_code=200,
         mimetype="application/json",
         headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
     )
+
+
+@router.api_route("/features", methods=["GET", "POST"], name="features")
+async def features_route(request: Request):
+    req = await from_starlette(request)
+    return to_starlette(features(req))
+
+
+@router.api_route("/healthz", methods=["GET", "POST"], name="heartbeat")
+async def heartbeat_route(request: Request):
+    req = await from_starlette(request)
+    return to_starlette(heartbeat(req))

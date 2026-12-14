@@ -2,18 +2,19 @@
 
 import json
 import logging
+from typing import Optional
 
-import azure.functions as func
 from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError
 from core.config import (
     DEFAULT_TEAM,
     NOTIFICATION_QUEUE_NAME,
-    STORAGE_CONN,
     STORAGE_CONNECTION,
     TABLE_NAME,
     TABLE_SCHEMAS,
     TABLE_WORKERS_SCHEMAS,
 )
+from core.http import HttpRequest, HttpResponse, Out, from_starlette, to_starlette
+from fastapi import APIRouter, Request
 from models import Schema
 from services import approval_gate, dispatch, execution_request, smart_routing_api
 from services.execution_request import ExecutionRequest
@@ -21,13 +22,13 @@ from utils import create_cors_response
 
 from core import executions, schema_lookup, security, storage, team_access
 
-bp = func.Blueprint()
+router = APIRouter()
 
 _NOTIFICATION_QUEUE_READY = False
 
 
-def _json_response(payload: dict, status_code: int) -> func.HttpResponse:
-    return func.HttpResponse(
+def _json_response(payload: dict, status_code: int) -> HttpResponse:
+    return HttpResponse(
         json.dumps(payload, ensure_ascii=False),
         status_code=status_code,
         mimetype="application/json",
@@ -73,7 +74,7 @@ def _post_routed_status(
         )
 
 
-def _route_unmatched_alert(q_client, execution: ExecutionRequest) -> func.HttpResponse:
+def _route_unmatched_alert(q_client, execution: ExecutionRequest) -> HttpResponse:
     """No runbook for this alert: forward it as routed, or ignore a non-alert."""
     if not execution.is_alert:
         logging.warning(
@@ -118,7 +119,7 @@ def _route_unmatched_alert(q_client, execution: ExecutionRequest) -> func.HttpRe
 
 def _route_disabled_runbook(
     q_client, execution: ExecutionRequest, schema: Schema
-) -> func.HttpResponse:
+) -> HttpResponse:
     _post_routed_status(
         q_client,
         execution,
@@ -155,8 +156,8 @@ def _execution_error(
     execution: ExecutionRequest,
     schema: Schema,
     error: Exception,
-    log_table: func.Out[str],
-) -> func.HttpResponse:
+    log_table: Out,
+) -> HttpResponse:
     error_log = executions.build_log_entry(
         status="error",
         partition_key=execution.partition_key,
@@ -176,7 +177,7 @@ def _execution_error(
         team=schema.team,
     )
     log_table.set(json.dumps(error_log, ensure_ascii=False))
-    return func.HttpResponse(
+    return HttpResponse(
         dispatch.build_response_body(
             status_code=500,
             schema=schema,
@@ -190,37 +191,17 @@ def _execution_error(
     )
 
 
-@bp.route(
-    route="Trigger/{team?}",
-    methods=[func.HttpMethod.POST, func.HttpMethod.OPTIONS],
-    auth_level=func.AuthLevel.ANONYMOUS,
-)
-@bp.table_output(
-    arg_name="log_table",
-    table_name=TABLE_NAME,
-    connection=STORAGE_CONN,
-)
-@bp.table_input(
-    arg_name="entities",
-    table_name=TABLE_SCHEMAS,
-    connection=STORAGE_CONN,
-)
-@bp.table_input(
-    arg_name="workers",
-    table_name=TABLE_WORKERS_SCHEMAS,
-    connection=STORAGE_CONN,
-)
 def Trigger(
-    req: func.HttpRequest,
-    log_table: func.Out[str],
+    req: HttpRequest,
+    log_table: Out,
     entities: str,
     workers: str,
-) -> func.HttpResponse:
+) -> HttpResponse:
     try:
         q_client = _notification_queue()
     except Exception as e:
         logging.error(f"Failed to initialize queue client: {e}")
-        return func.HttpResponse("Failed to initialize queue client", status_code=500)
+        return HttpResponse("Failed to initialize queue client", status_code=500)
 
     if req.method == "OPTIONS":
         return create_cors_response()
@@ -277,3 +258,23 @@ def Trigger(
         )
     except Exception as e:
         return _execution_error(execution, schema, e, log_table)
+
+
+async def _trigger_route(request: Request, team: Optional[str] = None):
+    req = await from_starlette(request, route_params={"team": team} if team else {})
+    entities = storage.query_table_rows(TABLE_SCHEMAS)
+    workers = storage.query_table_rows(TABLE_WORKERS_SCHEMAS)
+    out = Out()
+    response = to_starlette(Trigger(req, out, entities, workers))
+    storage.flush_table_output(TABLE_NAME, out)
+    return response
+
+
+@router.api_route("/Trigger/{team}", methods=["POST", "OPTIONS"], name="Trigger")
+async def trigger_route_with_team(request: Request, team: str):
+    return await _trigger_route(request, team)
+
+
+@router.api_route("/Trigger", methods=["POST", "OPTIONS"], name="Trigger")
+async def trigger_route(request: Request):
+    return await _trigger_route(request)

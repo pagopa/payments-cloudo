@@ -5,27 +5,17 @@ import logging
 import os
 from datetime import datetime, timedelta
 
-import azure.functions as func
-from core.config import (
-    AUTH,
-    DEFAULT_TEAM,
-    STORAGE_CONN,
-    TABLE_TEAMS,
-    TABLE_WORKERS_SCHEMAS,
-)
+from core.config import DEFAULT_TEAM, TABLE_TEAMS, TABLE_WORKERS_SCHEMAS
+from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
+from fastapi import APIRouter, Request
 from utils import as_bool, create_cors_response
 
 from core import security, storage, team_access
 
-bp = func.Blueprint()
+router = APIRouter()
 
 
-@bp.route(
-    route="workers/register",
-    methods=[func.HttpMethod.POST],
-    auth_level=func.AuthLevel.ANONYMOUS,
-)
-def register_worker(req: func.HttpRequest) -> func.HttpResponse:
+def register_worker(req: HttpRequest) -> HttpResponse:
     import utils
     from azure.data.tables import UpdateMode
 
@@ -33,7 +23,7 @@ def register_worker(req: func.HttpRequest) -> func.HttpResponse:
     request_key = req.headers.get("x-cloudo-key")
 
     if not expected_key or request_key != expected_key:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Unauthorized"}, ensure_ascii=False),
             status_code=401,
             mimetype="application/json",
@@ -48,9 +38,7 @@ def register_worker(req: func.HttpRequest) -> func.HttpResponse:
         worker_team = team_access.normalize_team(body.get("team"))
 
         if not capability or not worker_queue or not worker_instance_id:
-            return func.HttpResponse(
-                "Missing capability, worker_id or url", status_code=400
-            )
+            return HttpResponse("Missing capability, worker_id or url", status_code=400)
 
         if worker_team != DEFAULT_TEAM:
             try:
@@ -60,7 +48,7 @@ def register_worker(req: func.HttpRequest) -> func.HttpResponse:
                 if not as_bool(team_entity.get("enabled"), default=True):
                     raise ValueError("Team is disabled")
             except Exception:
-                return func.HttpResponse(
+                return HttpResponse(
                     json.dumps({"error": "Worker team does not exist"}),
                     status_code=400,
                 )
@@ -79,27 +67,17 @@ def register_worker(req: func.HttpRequest) -> func.HttpResponse:
 
         table_client.upsert_entity(entity=entity, mode=UpdateMode.REPLACE)
 
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"status": "registered", "timestamp": entity["LastSeen"]}),
             status_code=200,
         )
 
     except Exception as e:
         logging.error(f"Register failed: {e}")
-        return func.HttpResponse(str(e), status_code=500)
+        return HttpResponse(str(e), status_code=500)
 
 
-@bp.route(
-    route="workers",
-    methods=[func.HttpMethod.GET, func.HttpMethod.OPTIONS],
-    auth_level=func.AuthLevel.ANONYMOUS,
-)
-@bp.table_input(
-    arg_name="workers",
-    table_name=TABLE_WORKERS_SCHEMAS,
-    connection=STORAGE_CONN,
-)
-def list_workers(req: func.HttpRequest, workers: str) -> func.HttpResponse:
+def list_workers(req: HttpRequest, workers: str) -> HttpResponse:
     """
     Returns the list of registered workers available in the registry.
     """
@@ -120,7 +98,7 @@ def list_workers(req: func.HttpRequest, workers: str) -> func.HttpResponse:
         else:
             data = team_access.filter_entities_by_team(rows, req, session)
 
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps(data, ensure_ascii=False),
             status_code=200,
             mimetype="application/json",
@@ -130,7 +108,7 @@ def list_workers(req: func.HttpRequest, workers: str) -> func.HttpResponse:
         )
     except Exception as e:
         logging.error(f"Failed to list workers: {e}")
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": str(e)}, ensure_ascii=False),
             status_code=500,
             mimetype="application/json",
@@ -140,12 +118,7 @@ def list_workers(req: func.HttpRequest, workers: str) -> func.HttpResponse:
         )
 
 
-@bp.route(
-    route="workers/processes",
-    methods=[func.HttpMethod.GET, func.HttpMethod.OPTIONS],
-    auth_level=AUTH,
-)
-def get_worker_processes(req: func.HttpRequest) -> func.HttpResponse:
+def get_worker_processes(req: HttpRequest) -> HttpResponse:
     """
     Proxy endpoint: calls the worker API from the backend.
     Expected param: worker (hostname/ip:port)
@@ -162,7 +135,7 @@ def get_worker_processes(req: func.HttpRequest) -> func.HttpResponse:
 
     worker = req.params.get("worker")
     if not worker:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Missing 'worker' param"}, ensure_ascii=False),
             status_code=400,
             mimetype="application/json",
@@ -206,7 +179,7 @@ def get_worker_processes(req: func.HttpRequest) -> func.HttpResponse:
                 body_text = json.dumps(parsed_body, ensure_ascii=False)
             except Exception as e:
                 logging.warning(f"Could not annotate worker processes: {e}")
-        return func.HttpResponse(
+        return HttpResponse(
             body_text,
             status_code=resp.status_code,
             mimetype="application/json",
@@ -216,7 +189,7 @@ def get_worker_processes(req: func.HttpRequest) -> func.HttpResponse:
         )
     except Exception as e:
         logging.error(f"Failed to proxy processes for {worker}: {e}")
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps(
                 {"error": f"Failed to reach worker: {str(e)}"}, ensure_ascii=False
             ),
@@ -228,12 +201,7 @@ def get_worker_processes(req: func.HttpRequest) -> func.HttpResponse:
         )
 
 
-@bp.route(
-    route="workers/stop",
-    methods=[func.HttpMethod.POST, func.HttpMethod.OPTIONS],
-    auth_level=AUTH,
-)
-def stop_worker_process(req: func.HttpRequest) -> func.HttpResponse:
+def stop_worker_process(req: HttpRequest) -> HttpResponse:
     """
     Proxy endpoint: calls the worker STOP API from the backend.
     Expected param: worker (hostname/ip:port), exec_id
@@ -251,7 +219,7 @@ def stop_worker_process(req: func.HttpRequest) -> func.HttpResponse:
         return error_res
 
     if session.get("role") == "VIEWER":
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Unauthorized: Viewer cannot stop processes"}),
             status_code=403,
             mimetype="application/json",
@@ -261,7 +229,7 @@ def stop_worker_process(req: func.HttpRequest) -> func.HttpResponse:
     exec_id = req.params.get("exec_id")
 
     if not worker or not exec_id:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps(
                 {"error": "Missing 'worker' or 'exec_id' param"}, ensure_ascii=False
             ),
@@ -306,7 +274,7 @@ def stop_worker_process(req: func.HttpRequest) -> func.HttpResponse:
             if run and team_access.normalize_team(
                 run.get("team")
             ) != team_access.session_team(session):
-                return func.HttpResponse(
+                return HttpResponse(
                     json.dumps({"error": "Execution belongs to another team"}),
                     status_code=403,
                     mimetype="application/json",
@@ -317,7 +285,7 @@ def stop_worker_process(req: func.HttpRequest) -> func.HttpResponse:
             headers={"x-cloudo-key": os.getenv("CLOUDO_SECRET_KEY")},
             timeout=5,
         )
-        return func.HttpResponse(
+        return HttpResponse(
             resp.text,
             status_code=resp.status_code,
             mimetype="application/json",
@@ -327,7 +295,7 @@ def stop_worker_process(req: func.HttpRequest) -> func.HttpResponse:
         )
     except Exception as e:
         logging.error(f"Failed to proxy stop for {worker}/{exec_id}: {e}")
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps(
                 {"error": f"Failed to reach worker: {str(e)}"}, ensure_ascii=False
             ),
@@ -339,13 +307,7 @@ def stop_worker_process(req: func.HttpRequest) -> func.HttpResponse:
         )
 
 
-@bp.schedule(
-    schedule="0 */1 * * * *",
-    arg_name="cleanupTimer",
-    run_on_startup=False,
-    use_monitor=False,
-)
-def worker_cleanup(cleanupTimer: func.TimerRequest) -> None:
+def worker_cleanup() -> None:
     """
     Garbage Collector: Cleanup old workers where LastSeen is > 3 minutes.
     """
@@ -380,3 +342,32 @@ def worker_cleanup(cleanupTimer: func.TimerRequest) -> None:
 
     except Exception as e:
         logging.error(f"[Cleanup] Failed: {e}")
+
+
+@router.post("/workers/register", name="register_worker")
+async def register_worker_route(request: Request):
+    req = await from_starlette(request)
+    return to_starlette(register_worker(req))
+
+
+@router.api_route("/workers", methods=["GET", "OPTIONS"], name="list_workers")
+async def list_workers_route(request: Request):
+    req = await from_starlette(request)
+    workers = storage.query_table_rows(TABLE_WORKERS_SCHEMAS)
+    return to_starlette(list_workers(req, workers))
+
+
+@router.api_route(
+    "/workers/processes", methods=["GET", "OPTIONS"], name="get_worker_processes"
+)
+async def get_worker_processes_route(request: Request):
+    req = await from_starlette(request)
+    return to_starlette(get_worker_processes(req))
+
+
+@router.api_route(
+    "/workers/stop", methods=["POST", "OPTIONS"], name="stop_worker_process"
+)
+async def stop_worker_process_route(request: Request):
+    req = await from_starlette(request)
+    return to_starlette(stop_worker_process(req))

@@ -3,21 +3,18 @@
 import json
 import logging
 
-import azure.functions as func
-from core.config import NOTIFICATION_QUEUE_NAME, STORAGE_CONNECTION, WORKER_TEAM
+from core.config import NOTIFICATION_QUEUE_NAME, WORKER_TEAM
+from core.http import HttpRequest, HttpResponse, Out, from_starlette, to_starlette
+from core.storage import flush_queue_output
+from fastapi import APIRouter, Request
 from utils import _utc_now_iso
 
 from core import registry, reporting, security
 
-bp = func.Blueprint()
+router = APIRouter()
 
 
-@bp.route(
-    route="processes",
-    methods=[func.HttpMethod.GET],
-    auth_level=func.AuthLevel.ANONYMOUS,
-)
-def list_processes(req: func.HttpRequest) -> func.HttpResponse:
+def list_processes(req: HttpRequest) -> HttpResponse:
     """
     Lists the "in progress" runs of the RunbookTest endpoint (jobs not yet completed).
     Parameters:
@@ -29,7 +26,7 @@ def list_processes(req: func.HttpRequest) -> func.HttpResponse:
 
     """
     if not security.is_authorized_request(req):
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Unauthorized"}, ensure_ascii=False),
             status_code=401,
             mimetype="application/json",
@@ -61,7 +58,7 @@ def list_processes(req: func.HttpRequest) -> func.HttpResponse:
         },
         ensure_ascii=False,
     )
-    return func.HttpResponse(
+    return HttpResponse(
         body,
         status_code=200,
         mimetype="application/json",
@@ -71,26 +68,14 @@ def list_processes(req: func.HttpRequest) -> func.HttpResponse:
     )
 
 
-@bp.route(
-    route="processes/stop",
-    methods=[func.HttpMethod.DELETE],
-    auth_level=func.AuthLevel.ANONYMOUS,
-)
-@bp.queue_output(
-    arg_name="cloudo_notification_q",
-    queue_name=NOTIFICATION_QUEUE_NAME,
-    connection=STORAGE_CONNECTION,
-)
-def stop_process(
-    req: func.HttpRequest, cloudo_notification_q: func.Out[str]
-) -> func.HttpResponse:
+def stop_process(req: HttpRequest, cloudo_notification_q: Out) -> HttpResponse:
     """
     Stop a job by exec_id.
     example: POST /api/processes/stop?exec_id=123
     """
 
     if not security.is_authorized_request(req):
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Unauthorized"}, ensure_ascii=False),
             status_code=401,
             mimetype="application/json",
@@ -98,7 +83,7 @@ def stop_process(
 
     exec_id = (req.params.get("exec_id") or req.headers.get("ExecId") or "").strip()
     if not exec_id:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "exec_id missing"}, ensure_ascii=False),
             status_code=400,
             mimetype="application/json",
@@ -109,7 +94,7 @@ def stop_process(
         run_info = registry.ACTIVE_RUNS.get(exec_id)
 
     if not proc:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"status": "not_found", "exec_id": exec_id}, ensure_ascii=False),
             status_code=404,
             mimetype="application/json",
@@ -162,8 +147,23 @@ def stop_process(
     except Exception:
         logging.warning("[%s] Unable to send status stop", exec_id)
 
-    return func.HttpResponse(
+    return HttpResponse(
         json.dumps({"status": status, "exec_id": exec_id}, ensure_ascii=False),
         status_code=code,
         mimetype="application/json",
     )
+
+
+@router.get("/processes", name="list_processes")
+async def list_processes_route(request: Request):
+    req = await from_starlette(request)
+    return to_starlette(list_processes(req))
+
+
+@router.delete("/processes/stop", name="stop_process")
+async def stop_process_route(request: Request):
+    req = await from_starlette(request)
+    out = Out()
+    response = to_starlette(stop_process(req, out))
+    flush_queue_output(NOTIFICATION_QUEUE_NAME, out)
+    return response

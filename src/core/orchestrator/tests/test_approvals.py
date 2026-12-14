@@ -12,10 +12,10 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-import azure.functions as func
 import pytest
 import smart_routing
 import worker_routing
+from core.http import HttpRequest, HttpResponse, Out
 from routes import approvals
 
 from core import audit, notify, security, storage
@@ -47,7 +47,7 @@ def signed_query(**overrides) -> dict:
 
 
 def make_request(method="GET", params=None, headers=None, exec_id=EXEC_ID):
-    return func.HttpRequest(
+    return HttpRequest(
         method=method,
         url=f"https://x/api/approvals/20260101/{exec_id}/approve",
         params=signed_query() if params is None else params,
@@ -77,7 +77,7 @@ def schema_row(**overrides) -> dict:
 PENDING = [{"ExecId": EXEC_ID, "Status": "pending"}]
 
 
-class RecordingOut(func.Out):
+class RecordingOut(Out):
     def __init__(self):
         self.values = []
 
@@ -174,7 +174,7 @@ def test_options_returns_cors_preflight(env, call):
 
 @ENDPOINTS
 def test_unauthenticated_request_is_rejected(env, call):
-    denied = func.HttpResponse("nope", status_code=401)
+    denied = HttpResponse("nope", status_code=401)
     env.auth.return_value = (None, denied)
 
     res, out = call()

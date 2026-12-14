@@ -3,22 +3,13 @@ import json
 import os
 from unittest.mock import MagicMock, patch
 
-import azure.functions as func
 from routes import runbooks
 
 from core import executor, registry, reporting
 
 
-def make_queue_message(payload: dict) -> func.QueueMessage:
-    # Minimal QueueMessage stub using azure.functions QueueMessage signature
-    class QM(func.QueueMessage):
-        def __init__(self, body: bytes):
-            self._body = body
-
-        def get_body(self) -> bytes:
-            return self._body
-
-    return QM(json.dumps(payload).encode("utf-8"))
+def make_queue_message(payload: dict) -> str:
+    return json.dumps(payload)
 
 
 def test_process_runbook_happy_path(monkeypatch):

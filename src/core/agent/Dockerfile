@@ -39,7 +39,7 @@ RUN python -m pip install --no-cache-dir --upgrade pip && \
 RUN python -m copilot download-runtime
 
 # Copy the Function App code into the script root
-COPY ${APP_PATH}/ /home/site/wwwroot/
+COPY ${APP_PATH}/ /home/site/wwwroot/\
 
 WORKDIR /home/site/wwwroot
 

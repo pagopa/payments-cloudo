@@ -2,8 +2,8 @@
 
 from typing import Any, Optional
 
-import azure.functions as func
 from core.config import DEFAULT_TEAM, TABLE_TEAMS
+from core.http import HttpRequest
 from utils import as_bool
 
 from core import storage
@@ -22,7 +22,7 @@ def is_admin(session: Optional[dict]) -> bool:
     return str((session or {}).get("role") or "").upper() == "ADMIN"
 
 
-def can_view_all_teams(req: func.HttpRequest, session: Optional[dict]) -> bool:
+def can_view_all_teams(req: HttpRequest, session: Optional[dict]) -> bool:
     raw = req.params.get("includeAllTeams") or req.params.get("include_all_teams")
     return is_admin(session) and as_bool(raw, default=False)
 
@@ -32,7 +32,7 @@ def entity_team(entity: dict) -> str:
 
 
 def filter_entities_by_team(
-    entities: list[dict], req: func.HttpRequest, session: Optional[dict]
+    entities: list[dict], req: HttpRequest, session: Optional[dict]
 ) -> list[dict]:
     if can_view_all_teams(req, session):
         return entities

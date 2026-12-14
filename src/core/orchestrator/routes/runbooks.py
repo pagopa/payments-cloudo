@@ -4,31 +4,21 @@ import json
 import logging
 import os
 
-import azure.functions as func
-from core.config import (
-    AUTH,
-    GITHUB_BRANCH,
-    GITHUB_PATH_PREFIX,
-    GITHUB_REPO,
-    GITHUB_TOKEN,
-)
+from core.config import GITHUB_BRANCH, GITHUB_PATH_PREFIX, GITHUB_REPO, GITHUB_TOKEN
+from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
+from fastapi import APIRouter, Request
 from utils import create_cors_response
 
-bp = func.Blueprint()
+router = APIRouter()
 
 
-@bp.route(
-    route="runbooks/content",
-    methods=[func.HttpMethod.GET, func.HttpMethod.OPTIONS],
-    auth_level=AUTH,
-)
-def get_runbook_content(req: func.HttpRequest) -> func.HttpResponse:
+def get_runbook_content(req: HttpRequest) -> HttpResponse:
     if req.method == "OPTIONS":
         return create_cors_response()
 
     script_name = req.params.get("name")
     if not script_name:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Query parameter 'name' is required"}),
             status_code=400,
             mimetype="application/json",
@@ -37,7 +27,7 @@ def get_runbook_content(req: func.HttpRequest) -> func.HttpResponse:
 
     owner_repo = (GITHUB_REPO or "").strip()
     if not owner_repo or "/" not in owner_repo:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "GITHUB_REPO not configured correctly"}),
             status_code=500,
             mimetype="application/json",
@@ -63,7 +53,7 @@ def get_runbook_content(req: func.HttpRequest) -> func.HttpResponse:
                 # Fallback to relative path discovery for local development
                 # We assume runbooks are in src/runbooks relative to project root.
                 # The function app runs in src/core/orchestrator.
-                # __file__ is src/core/orchestrator/function_app.py
+                # __file__ is src/core/orchestrator/routes/runbooks.py
                 base_dir = os.path.dirname(
                     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
                 )
@@ -79,7 +69,7 @@ def get_runbook_content(req: func.HttpRequest) -> func.HttpResponse:
             logging.error(f"Error reading local runbook: {e}")
 
     if content_text is not None:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"content": content_text}),
             status_code=200,
             mimetype="application/json",
@@ -137,14 +127,14 @@ def get_runbook_content(req: func.HttpRequest) -> func.HttpResponse:
                 logging.error(f"GitHub Raw error: {e}")
 
     if content_text is not None:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"content": content_text}),
             status_code=200,
             mimetype="application/json",
             headers={"Access-Control-Allow-Origin": "*"},
         )
     else:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": error_msg}),
             status_code=404,
             mimetype="application/json",
@@ -152,12 +142,7 @@ def get_runbook_content(req: func.HttpRequest) -> func.HttpResponse:
         )
 
 
-@bp.route(
-    route="runbooks/list",
-    methods=[func.HttpMethod.GET, func.HttpMethod.OPTIONS],
-    auth_level=AUTH,
-)
-def list_runbooks(req: func.HttpRequest) -> func.HttpResponse:
+def list_runbooks(req: HttpRequest) -> HttpResponse:
     if req.method == "OPTIONS":
         return create_cors_response()
 
@@ -228,9 +213,23 @@ def list_runbooks(req: func.HttpRequest) -> func.HttpResponse:
                 except Exception as e:
                     logging.error(f"GitHub API list error: {e}")
 
-    return func.HttpResponse(
+    return HttpResponse(
         json.dumps({"runbooks": sorted(list(set(runbooks)))}),
         status_code=200,
         mimetype="application/json",
         headers={"Access-Control-Allow-Origin": "*"},
     )
+
+
+@router.api_route(
+    "/runbooks/content", methods=["GET", "OPTIONS"], name="get_runbook_content"
+)
+async def get_runbook_content_route(request: Request):
+    req = await from_starlette(request)
+    return to_starlette(get_runbook_content(req))
+
+
+@router.api_route("/runbooks/list", methods=["GET", "OPTIONS"], name="list_runbooks")
+async def list_runbooks_route(request: Request):
+    req = await from_starlette(request)
+    return to_starlette(list_runbooks(req))

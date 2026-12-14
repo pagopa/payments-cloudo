@@ -3,7 +3,7 @@ import logging
 from abc import ABC, abstractmethod
 from typing import Any, Optional
 
-import azure.functions as func
+from core.http import HttpRequest
 from utils import lower_keys
 
 SOURCE_AZURE_MONITOR = "azure_monitor"
@@ -401,7 +401,7 @@ def parse_resource_fields(req) -> dict[str, Any]:
     return parser.parse(body)
 
 
-def extract_schema_id_from_req(req: func.HttpRequest) -> Optional[list[str]]:
+def extract_schema_id_from_req(req: HttpRequest) -> Optional[list[str]]:
     """
     Resolve schema_id from the incoming request:
       - Query string (?id=...)

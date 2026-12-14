@@ -12,17 +12,17 @@ import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-import azure.functions as func
 import escalation
 import pytest
 import smart_routing
+from core.http import HttpRequest, Out
 from routes import receiver
 from services import ai_triage, status_update
 
 from core import log_blobs, storage
 
 
-class RecordingOut(func.Out):
+class RecordingOut(Out):
     def __init__(self):
         self.values = []
 
@@ -417,7 +417,7 @@ def test_receiver_http_unexpected_error_returns_500(monkeypatch):
     monkeypatch.setattr(
         status_update, "process", MagicMock(side_effect=RuntimeError("x"))
     )
-    req = func.HttpRequest(
+    req = HttpRequest(
         "POST", "https://x/api/receiver", body=json.dumps({"a": 1}).encode()
     )
 

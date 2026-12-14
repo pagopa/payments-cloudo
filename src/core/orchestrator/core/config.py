@@ -3,8 +3,6 @@
 import logging
 import os
 
-import azure.functions as func
-
 # Centralize configuration strings to avoid "magic strings"
 TABLE_NAME = "RunbookLogs"
 TABLE_SCHEMAS = "RunbookSchemas"
@@ -36,11 +34,6 @@ GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN")
 GITHUB_REPO = os.environ.get("GITHUB_REPO", "pagopa/payments-cloudo")
 GITHUB_BRANCH = os.environ.get("GITHUB_BRANCH", "main")
 GITHUB_PATH_PREFIX = os.environ.get("GITHUB_PATH_PREFIX", "")
-
-if os.getenv("LOCAL_DEV", "false").lower() != "true":
-    AUTH = func.AuthLevel.FUNCTION
-else:
-    AUTH = func.AuthLevel.ANONYMOUS
 
 STATUS_PRIORITY: dict[str, int] = {
     "succeeded": 5,

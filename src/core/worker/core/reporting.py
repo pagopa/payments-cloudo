@@ -6,7 +6,6 @@ import os
 from threading import Lock
 from typing import Optional
 
-import azure.functions as func
 import requests
 from core.config import (
     LOGS_BLOB_CONTAINER,
@@ -18,6 +17,7 @@ from core.config import (
     STORAGE_CONNECTION,
     WORKER_TEAM,
 )
+from core.http import Out
 from utils import _format_requested_at, encode_logs
 
 from core import security
@@ -231,7 +231,7 @@ def dispatch_status(
     payload: dict,
     status: str,
     log_message: str,
-    queue_out: Optional[func.Out[str]] = None,
+    queue_out: Optional[Out] = None,
 ) -> None:
     message_json = post_status(payload, status=status, log_message=log_message)
     if _send_status_to_receiver(message_json, payload):

@@ -4,9 +4,9 @@ import json
 import logging
 from typing import Any, Optional
 
-import azure.functions as func
 import utils
 from core.config import MAX_TABLE_CHARS
+from core.http import Out
 from services import ai_triage, smart_routing_api, status_notifications
 
 from core import executions, log_blobs, team_access
@@ -105,7 +105,7 @@ def _write_log(
     resource_info: dict,
     log_value: Optional[str],
     partition_key: str,
-    log_table: func.Out[str],
+    log_table: Out,
 ) -> dict[str, Any]:
     log_entity = executions.build_log_entry(
         status=status_label,
@@ -134,7 +134,7 @@ def _write_log(
     return log_entity
 
 
-def process(body: dict, log_table: func.Out[str]) -> None:
+def process(body: dict, log_table: Out) -> None:
     """Handle one status message (shared by the queue trigger and HTTP fast path).
 
     `body` is normalized in place. Invalid or incomplete messages are dropped.
