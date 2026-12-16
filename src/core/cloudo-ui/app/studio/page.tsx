@@ -25,12 +25,7 @@ import {
   HiOutlineArrowDownTray,
 } from "react-icons/hi2";
 import { cloudoFetch } from "@/lib/api";
-import {
-  IconLabel,
-  FormField,
-  CollapsibleSection,
-  ResizeHandle,
-} from "./components";
+import { FormField, CollapsibleSection, ResizeHandle } from "./components";
 
 const EXAMPLE_CATEGORIES = [
   {
@@ -475,7 +470,8 @@ export default function StudioPage() {
         resourceInfo = {
           _raw: JSON.stringify(parsed),
           schema_id: null,
-          monitor_condition: getLower(essentials, "monitorcondition") || "Fired",
+          monitor_condition:
+            getLower(essentials, "monitorcondition") || "Fired",
           severity: getLower(essentials, "severity") || "Sev4",
           resource_name,
           resource_rg: resource_group,
@@ -566,15 +562,22 @@ export default function StudioPage() {
       }
 
       const env: Record<string, string> = {};
-      if (resourceInfo.resource_id) env["RESOURCE_ID"] = String(resourceInfo.resource_id);
-      if (resourceInfo.resource_rg) env["RESOURCE_RG"] = String(resourceInfo.resource_rg);
-      if (resourceInfo.resource_name) env["RESOURCE_NAME"] = String(resourceInfo.resource_name);
-      if (resourceInfo.monitor_condition) env["MONITOR_CONDITION"] = String(resourceInfo.monitor_condition);
-      if (resourceInfo.aks_namespace) env["AKS_NAMESPACE"] = String(resourceInfo.aks_namespace);
+      if (resourceInfo.resource_id)
+        env["RESOURCE_ID"] = String(resourceInfo.resource_id);
+      if (resourceInfo.resource_rg)
+        env["RESOURCE_RG"] = String(resourceInfo.resource_rg);
+      if (resourceInfo.resource_name)
+        env["RESOURCE_NAME"] = String(resourceInfo.resource_name);
+      if (resourceInfo.monitor_condition)
+        env["MONITOR_CONDITION"] = String(resourceInfo.monitor_condition);
+      if (resourceInfo.aks_namespace)
+        env["AKS_NAMESPACE"] = String(resourceInfo.aks_namespace);
       if (resourceInfo.aks_pod) env["AKS_POD"] = String(resourceInfo.aks_pod);
-      if (resourceInfo.aks_deployment) env["AKS_DEPLOYMENT"] = String(resourceInfo.aks_deployment);
+      if (resourceInfo.aks_deployment)
+        env["AKS_DEPLOYMENT"] = String(resourceInfo.aks_deployment);
       if (resourceInfo.aks_job) env["AKS_JOB"] = String(resourceInfo.aks_job);
-      if (resourceInfo.aks_horizontalpodautoscaler) env["AKS_HPA"] = String(resourceInfo.aks_horizontalpodautoscaler);
+      if (resourceInfo.aks_horizontalpodautoscaler)
+        env["AKS_HPA"] = String(resourceInfo.aks_horizontalpodautoscaler);
 
       // Severity and schema/alert IDs are not separate env vars: they only
       // appear as fields inside CLOUDO_PAYLOAD (resource_info JSON).
@@ -742,9 +745,9 @@ export default function StudioPage() {
                 Utilizza questa area per simulare come ClouDO interpreterà il
                 tuo payload e come verrà composto il comando di esecuzione
                 finale. Il parsing segue lo stesso routing per{" "}
-                <code className="text-cloudo-accent">source</code> descritto
-                più sotto in &quot;Alert Source &amp; Payload Parsing&quot;:
-                prova i preset per vedere come cambia ogni parser.
+                <code className="text-cloudo-accent">source</code> descritto più
+                sotto in &quot;Alert Source &amp; Payload Parsing&quot;: prova i
+                preset per vedere come cambia ogni parser.
               </p>
 
               <div className="space-y-2">
@@ -902,10 +905,10 @@ export default function StudioPage() {
                 </span>
               </div>
               <p className="text-[13px] text-cloudo-muted leading-relaxed opacity-90">
-                Il campo <code className="text-cloudo-accent">source</code>{" "}
-                nel body decide come viene letto il payload. Senza di esso,
-                ClouDO assume un alert Azure Monitor: se il tuo JSON non ha
-                quella forma, i campi restano vuoti anche se è valido.
+                Il campo <code className="text-cloudo-accent">source</code> nel
+                body decide come viene letto il payload. Senza di esso, ClouDO
+                assume un alert Azure Monitor: se il tuo JSON non ha quella
+                forma, i campi restano vuoti anche se è valido.
               </p>
 
               <div className="grid grid-cols-2 gap-4">
@@ -914,8 +917,7 @@ export default function StudioPage() {
                     Valore semplice
                   </span>
                   <p className="text-[13px] text-cloudo-muted leading-relaxed">
-                    Usa{" "}
-                    <span className="text-cloudo-text">Run Arguments</span>{" "}
+                    Usa <span className="text-cloudo-text">Run Arguments</span>{" "}
                     qui sopra, non il payload: arriva sempre come argv.
                   </p>
                 </div>
@@ -932,9 +934,7 @@ export default function StudioPage() {
                       resource_info.payload
                     </code>
                     . Qualsiasi nome va bene tranne{" "}
-                    <code className="text-cloudo-text">
-                      {'"cloudo"'}
-                    </code>
+                    <code className="text-cloudo-text">{'"cloudo"'}</code>
                     (vedi sotto).
                   </p>
                 </div>
@@ -1225,6 +1225,7 @@ function TestScriptForm({
   initialArgs: string;
 }) {
   const STORAGE_KEY = "cloudo_test_form_data";
+  const BRANCHES_KEY = "cloudo_test_recent_branches";
   const EMPTY_FORM = {
     label: "",
     script: "",
@@ -1232,6 +1233,9 @@ function TestScriptForm({
     body: "{}",
     capability: "",
     scriptType: "python",
+    mode: "inline",
+    scriptRef: "",
+    branch: "",
   };
 
   const [formData, setFormData] = useState(() => {
@@ -1348,9 +1352,52 @@ function TestScriptForm({
     setFormData(EMPTY_FORM);
   };
 
+  const isRepo = formData.mode === "repo";
+  const lineCount = formData.script.split("\n").length;
+  const canSubmit =
+    !submitting &&
+    !!(isRepo ? formData.scriptRef.trim() : formData.script.trim());
+
+  const [recentBranches, setRecentBranches] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      return JSON.parse(localStorage.getItem(BRANCHES_KEY) || "[]");
+    } catch {
+      return [];
+    }
+  });
+
+  // Detect script type from the repo path extension.
+  const handleRefChange = (value: string) => {
+    const lower = value.trim().toLowerCase();
+    const scriptType = lower.endsWith(".sh")
+      ? "shell"
+      : lower.endsWith(".py")
+        ? "python"
+        : formData.scriptType;
+    setFormData({ ...formData, scriptRef: value, scriptType });
+  };
+
+  // Tab inserts 4 spaces instead of moving focus.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const handleEditorKeyDown = (e: any) => {
+    if (e.key !== "Tab") return;
+    e.preventDefault();
+    const { selectionStart, selectionEnd, value } = e.target;
+    const target = e.target;
+    const next =
+      value.slice(0, selectionStart) + "    " + value.slice(selectionEnd);
+    setFormData({ ...formData, script: next });
+    requestAnimationFrame(() => {
+      target.selectionStart = target.selectionEnd = selectionStart + 4;
+    });
+  };
+
   const handleSubmit = async () => {
-    if (!formData.script.trim()) {
-      onError("Script cannot be empty");
+    if (isRepo ? !formData.scriptRef.trim() : !formData.script.trim()) {
+      onError(
+        isRepo ? "Script path cannot be empty" : "Script cannot be empty",
+      );
       return;
     }
 
@@ -1371,7 +1418,12 @@ function TestScriptForm({
 
       const payload = {
         label: formData.label,
-        script: formData.script,
+        ...(formData.mode === "repo"
+          ? {
+              scriptRef: formData.scriptRef.trim(),
+              branch: formData.branch.trim(),
+            }
+          : { script: formData.script }),
         args: formData.args,
         body: bodyPayload,
         capability: formData.capability,
@@ -1397,6 +1449,15 @@ function TestScriptForm({
         );
       }
 
+      if (isRepo && formData.branch.trim()) {
+        const next = [
+          formData.branch.trim(),
+          ...recentBranches.filter((b) => b !== formData.branch.trim()),
+        ].slice(0, 5);
+        setRecentBranches(next);
+        localStorage.setItem(BRANCHES_KEY, JSON.stringify(next));
+      }
+
       const result = await response.json();
       onSuccess(`Test scheduled successfully (ID: ${result.exec_id})`);
     } catch (err) {
@@ -1409,6 +1470,12 @@ function TestScriptForm({
   return (
     <form
       onSubmit={(e) => e.preventDefault()}
+      onKeyDown={(e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && canSubmit) {
+          e.preventDefault();
+          handleSubmit();
+        }
+      }}
       className="p-8 h-full flex flex-col gap-5 w-full"
     >
       <div className="flex gap-6 flex-1 overflow-hidden">
@@ -1502,72 +1569,152 @@ function TestScriptForm({
           </CollapsibleSection>
         </div>
 
-        {/* RIGHT COLUMN: CODE EDITOR */}
-        <div className="flex-1 flex flex-col gap-2 min-w-0">
-          <div className="space-y-2 flex-1 flex flex-col">
-            <div className="flex justify-between items-end ml-1">
-              <IconLabel
+        {/* RIGHT COLUMN: SOURCE */}
+        <div className="flex-1 flex flex-col gap-3 min-w-0">
+          <div className="flex justify-between items-end ml-1">
+            <div className="flex border border-cloudo-border text-[10px] font-bold uppercase tracking-wider">
+              {[
+                { value: "inline", label: "Inline code" },
+                { value: "repo", label: "Repository" },
+              ].map((m) => (
+                <button
+                  key={m.value}
+                  type="button"
+                  onClick={() => setFormData({ ...formData, mode: m.value })}
+                  className={`px-3 py-1 transition-colors ${
+                    formData.mode === m.value
+                      ? "bg-cloudo-accent/15 text-cloudo-accent"
+                      : "text-cloudo-muted hover:text-cloudo-text"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            {!isRepo && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => scriptInputRef.current?.click()}
+                  className="flex items-center gap-1 text-[9px] font-bold text-cloudo-accent hover:text-white transition-colors bg-cloudo-accent/5 px-2 py-0.5 border border-cloudo-accent/20"
+                >
+                  <HiOutlineDocumentArrowUp className="w-3 h-3" /> IMPORT_FILE
+                </button>
+                <input
+                  type="file"
+                  ref={scriptInputRef}
+                  onChange={handleScriptUpload}
+                  className="hidden"
+                />
+              </>
+            )}
+          </div>
+
+          {isRepo ? (
+            <div className="flex-1 border border-cloudo-border bg-[#0a0a0b] p-6 flex flex-col gap-5">
+              <FormField
+                label="Script Path"
                 icon={
                   <HiOutlineTerminal className="w-3 h-3 text-cloudo-accent" />
                 }
-                text="Source Code Editor"
+                value={formData.scriptRef}
+                onChange={(e) => handleRefChange(e.target.value)}
+                placeholder="aks/aks-info.py"
               />
-              <button
-                type="button"
-                onClick={() => scriptInputRef.current?.click()}
-                className="flex items-center gap-1 text-[9px] font-bold text-cloudo-accent hover:text-white transition-colors bg-cloudo-accent/5 px-2 py-0.5 border border-cloudo-accent/20"
-              >
-                <HiOutlineDocumentArrowUp className="w-3 h-3" /> IMPORT_FILE
-              </button>
-              <input
-                type="file"
-                ref={scriptInputRef}
-                onChange={handleScriptUpload}
-                className="hidden"
-              />
-            </div>
-
-            <div className="relative group border border-cloudo-border bg-[#0a0a0b] focus-within:border-cloudo-accent/50 shadow-inner overflow-hidden flex-1 flex flex-col">
-              {/* Line Numbers Simulation Overlay */}
-              <div
-                ref={lineNumbersRef}
-                className="absolute left-0 top-0 bottom-0 w-10 bg-black/10 border-r border-cloudo-border/50 flex flex-col items-center pt-4 select-none pointer-events-none overflow-hidden"
-              >
-                {Array.from({
-                  length: Math.max(formData.script.split("\n").length, 20),
-                }).map((_, i) => (
-                  <span
-                    key={i}
-                    className="text-[9px] font-mono text-cloudo-muted/60 h-6 flex items-center justify-center w-full shrink-0"
-                  >
-                    {i + 1}
-                  </span>
-                ))}
-              </div>
-
-              <textarea
-                ref={textareaRef}
-                required
-                spellCheck={false}
-                onScroll={handleScroll}
-                className="w-full flex-1 p-4 pl-12 input-editor bg-transparent text-cloudo-text font-mono text-xs outline-none
-                          leading-6 scrollbar-thin scrollbar-thumb-cloudo-accent/20 scrollbar-track-transparent"
-                placeholder="#!/bin/bash&#10;# Scrivi qui lo script..."
-                value={formData.script}
-                onChange={(e) =>
-                  setFormData({ ...formData, script: e.target.value })
+              <FormField
+                label="Branch (empty = default)"
+                icon={
+                  <HiOutlineTerminal className="w-3 h-3 text-cloudo-accent" />
                 }
-                style={{
-                  tabSize: 4,
-                  lineHeight: "1.5rem",
-                  backgroundImage:
-                    "linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px)",
-                  backgroundSize: "100% 1.5rem",
-                  backgroundAttachment: "local",
-                }}
+                value={formData.branch}
+                onChange={(e) =>
+                  setFormData({ ...formData, branch: e.target.value })
+                }
+                placeholder="main"
               />
+              {recentBranches.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 -mt-2">
+                  <span className="text-[9px] text-cloudo-muted uppercase">
+                    Recent
+                  </span>
+                  {recentBranches.map((b) => (
+                    <button
+                      key={b}
+                      type="button"
+                      onClick={() => setFormData({ ...formData, branch: b })}
+                      className={`text-[10px] font-mono px-2 py-0.5 border transition-colors ${
+                        formData.branch === b
+                          ? "border-cloudo-accent text-cloudo-accent bg-cloudo-accent/10"
+                          : "border-cloudo-border text-cloudo-muted hover:text-cloudo-accent"
+                      }`}
+                    >
+                      {b}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="mt-auto text-[10px] font-mono text-cloudo-muted border-t border-cloudo-border pt-3 break-all">
+                <span className="text-cloudo-accent">GitHub</span> ·{" "}
+                {formData.branch.trim() || "default branch"} :{" "}
+                {formData.scriptRef.trim() || "<script path>"}
+                <p className="mt-1 opacity-60 font-sans">
+                  Il path è relativo alla cartella runbook del repository
+                  (GITHUB_PATH_PREFIX). Il branch deve esistere su GitHub.
+                </p>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="flex-1 flex flex-col border border-cloudo-border bg-[#0a0a0b] focus-within:border-cloudo-accent/50 shadow-inner overflow-hidden">
+              <div className="relative flex-1 flex flex-col overflow-hidden">
+                <div
+                  ref={lineNumbersRef}
+                  className="absolute left-0 top-0 bottom-0 w-10 bg-black/10 border-r border-cloudo-border/50 flex flex-col items-center pt-4 select-none pointer-events-none overflow-hidden"
+                >
+                  {Array.from({ length: Math.max(lineCount, 20) }).map(
+                    (_, i) => (
+                      <span
+                        key={i}
+                        className="text-[9px] font-mono text-cloudo-muted/60 h-6 flex items-center justify-center w-full shrink-0"
+                      >
+                        {i + 1}
+                      </span>
+                    ),
+                  )}
+                </div>
+
+                <textarea
+                  ref={textareaRef}
+                  spellCheck={false}
+                  onScroll={handleScroll}
+                  onKeyDown={handleEditorKeyDown}
+                  className="w-full flex-1 p-4 pl-12 input-editor bg-transparent text-cloudo-text font-mono text-xs outline-none
+                          leading-6 scrollbar-thin scrollbar-thumb-cloudo-accent/20 scrollbar-track-transparent"
+                  placeholder="#!/bin/bash&#10;# Scrivi qui lo script..."
+                  value={formData.script}
+                  onChange={(e) =>
+                    setFormData({ ...formData, script: e.target.value })
+                  }
+                  style={{
+                    tabSize: 4,
+                    lineHeight: "1.5rem",
+                    backgroundImage:
+                      "linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px)",
+                    backgroundSize: "100% 1.5rem",
+                    backgroundAttachment: "local",
+                  }}
+                />
+              </div>
+              <div className="flex justify-between px-3 py-1 border-t border-cloudo-border/50 text-[9px] font-mono text-cloudo-muted">
+                <span>
+                  {lineCount} lines · {formData.script.length} chars
+                </span>
+                <span>
+                  {formData.scriptType === "shell" ? "Shell" : "Python"} · Tab =
+                  4 spazi
+                </span>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1589,7 +1736,7 @@ function TestScriptForm({
         </button>
         <button
           type="submit"
-          disabled={submitting}
+          disabled={!canSubmit}
           onClick={(e) => {
             e.preventDefault();
             handleSubmit();
@@ -1598,8 +1745,9 @@ function TestScriptForm({
         >
           <HiOutlinePlay className="w-4 h-4 group-hover:scale-125 transition-transform" />
           <span className="text-[11px] font-bold uppercase tracking-[0.2em]">
-            Execute
+            {submitting ? "Scheduling..." : "Execute"}
           </span>
+          <span className="text-[9px] opacity-60 font-mono">⌘↵</span>
         </button>
       </div>
     </form>

@@ -48,7 +48,9 @@ def dev_test_run(
 
     Request body (JSON):
     {
-      "script": "script_name.sh",
+      "script": "inline code",            // or:
+      "scriptRef": "path/in/repo.sh",     // fetched from GitHub
+      "branch": "optional_branch",        // only with scriptRef (default GITHUB_BRANCH)
       "label": "optional_readable_test_name",
       "args": "command_args",
       "body": {"json": "payload"},
@@ -73,7 +75,9 @@ def dev_test_run(
     import utils
     from worker_routing import worker_routing
 
-    script = req_body.get("script", "").strip()
+    script = (req_body.get("script") or "").strip()
+    script_ref = (req_body.get("scriptRef") or "").strip()
+    branch = (req_body.get("branch") or "").strip()
     run_args = req_body.get("args") or ""
     capability = req_body.get("capability", "").strip()
     script_type = req_body.get("scriptType", "python").lower()  # Default to python
@@ -103,12 +107,18 @@ def dev_test_run(
     }
 
     # Check if AKS login is required based on resource_info fields
-    aks_login_required = True if resource_info["aks_namespace"] and resource_info["resource_name"] and resource_info["resource_rg"] else False
+    aks_login_required = (
+        True
+        if resource_info["aks_namespace"]
+        and resource_info["resource_name"]
+        and resource_info["resource_rg"]
+        else False
+    )
 
-    if not script:
+    if not script and not script_ref:
         return func.HttpResponse(
             json.dumps(
-                {"error": "missing 'script' field in request body"},
+                {"error": "missing 'script' or 'scriptRef' field in request body"},
                 ensure_ascii=False,
             ),
             status_code=400,
@@ -165,6 +175,7 @@ def dev_test_run(
             "runbook": script_name,
             "script": script,
             "script_type": script_type,
+            "branch": branch,
             "run_args": run_args,
             "id": script_name,
             "name": "Dev Test Run",
@@ -181,6 +192,12 @@ def dev_test_run(
             "routing_info": {},
             "aks_login_required": aks_login_required,
         }
+
+        if script_ref and not script:
+            # Repo mode: worker downloads the script by name from the given branch.
+            queue_payload["runbook"] = script_ref
+            queue_payload.pop("script")
+            queue_payload["from_repo"] = True
 
         logging.debug(
             f"[DEV TEST] Selected queue '{target_queue}' for capability '{capability}'. Sending payload: {queue_payload}"

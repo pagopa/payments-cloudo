@@ -247,11 +247,14 @@ def run_script(
             script_content, script_type, temp_dir=temp_dir
         )
         script_path = tmp_path
-    # GitHub if not found locally
-    elif script_path is None:
+    # GitHub when no local path, or when the run explicitly asks for the repo
+    elif script_path is None or (payload or {}).get("from_repo"):
+        script_path = None  # don't fall back to the local base dir on failure
         try:
             github_tmp_path = runbook_source.download_from_github(
-                script_name, temp_dir=temp_dir
+                script_name,
+                temp_dir=temp_dir,
+                branch=(payload or {}).get("branch"),
             )
             logging.debug("Downloaded script from GitHub: %s", github_tmp_path)
             script_path = github_tmp_path
