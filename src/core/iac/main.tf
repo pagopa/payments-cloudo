@@ -11,23 +11,19 @@ resource "random_password" "session_secret" {
   special = false
 }
 
-# Orchestrator Function
+# Orchestrator (App Service for Containers, not Function App: see
+# cloudo-functionapp-to-webapp-migration.md).
 module "cloudo_orchestrator" {
-  source                                   = "git::https://github.com/pagopa/terraform-azurerm-v4//IDH/app_service_function?ref=e68668b431093029d2e520122e1813a1d7d2f736" #v10.56.1
-  env                                      = var.env
-  idh_resource_tier                        = var.cloudo_function_tier
-  location                                 = var.location
-  name                                     = "${var.prefix}-cloudo-orchestrator"
-  product_name                             = var.product_name
-  resource_group_name                      = var.resource_group_name
-  application_insights_instrumentation_key = data.azurerm_application_insights.this.instrumentation_key
-  minimum_tls_version                      = "1.2"
+  source              = "git::https://github.com/pagopa/terraform-azurerm-v4//IDH/app_service_webapp?ref=efc2e6a289efeee79f8297de953be0f9ecbeae64" #v10.57.0 (adds user_identity_ids support)
+  env                 = var.env
+  idh_resource_tier   = var.cloudo_function_tier
+  location            = var.location
+  name                = "${var.prefix}-cloudo-orchestrator"
+  product_name        = var.product_name
+  resource_group_name = var.resource_group_name
+  allow_from_apim     = true
 
-  default_storage_enable     = false
-  storage_account_name       = module.storage_account.name
-  storage_account_access_key = module.storage_account.primary_access_key
-  app_service_plan_name      = "${var.prefix}-cloudo-orchestrator-service-plan"
-  export_keys                = true
+  app_service_plan_name = "${var.prefix}-cloudo-orchestrator-service-plan"
 
   app_settings = merge(
     {
@@ -55,6 +51,10 @@ module "cloudo_orchestrator" {
       "CLOUDO_ENVIRONMENT"                      = var.env
       "CLOUDO_ENVIRONMENT_SHORT"                = substr(var.env, 0, 1)
       "AI_AGENT_ENABLED"                        = var.cloudo_agent_enabled ? "true" : "false"
+      # app_service_webapp has no storage_account_name/_access_key wiring
+      # like app_service_function did, so this must be set explicitly.
+      "AzureWebJobsStorage"            = local.storage_connection_string
+      "APPINSIGHTS_INSTRUMENTATIONKEY" = data.azurerm_application_insights.this.instrumentation_key
     },
     var.cloudo_agent_enabled ? {
       "AI_ANALYSIS_QUEUE_NAME" = azurerm_storage_queue.ai_analysis[0].name
@@ -97,21 +97,15 @@ module "cloudo_orchestrator" {
 module "cloudo_agent" {
   count = var.cloudo_agent_enabled ? 1 : 0
 
-  source                                   = "git::https://github.com/pagopa/terraform-azurerm-v4//IDH/app_service_function?ref=e68668b431093029d2e520122e1813a1d7d2f736" #v10.56.1
-  env                                      = var.env
-  idh_resource_tier                        = var.cloudo_function_tier
-  location                                 = var.location
-  name                                     = "${var.prefix}-cloudo-agent"
-  product_name                             = var.product_name
-  resource_group_name                      = var.resource_group_name
-  application_insights_instrumentation_key = data.azurerm_application_insights.this.instrumentation_key
-  minimum_tls_version                      = "1.2"
+  source              = "git::https://github.com/pagopa/terraform-azurerm-v4//IDH/app_service_webapp?ref=efc2e6a289efeee79f8297de953be0f9ecbeae64" #v10.57.0 (adds user_identity_ids support)
+  env                 = var.env
+  idh_resource_tier   = var.cloudo_function_tier
+  location            = var.location
+  name                = "${var.prefix}-cloudo-agent"
+  product_name        = var.product_name
+  resource_group_name = var.resource_group_name
 
-  default_storage_enable     = false
-  storage_account_name       = module.storage_account.name
-  storage_account_access_key = module.storage_account.primary_access_key
-  app_service_plan_name      = "${var.prefix}-cloudo-agent-service-plan"
-  export_keys                = false
+  app_service_plan_name = "${var.prefix}-cloudo-agent-service-plan"
 
   app_settings = {
     "AI_ANALYSIS_QUEUE_NAME"              = azurerm_storage_queue.ai_analysis[0].name
@@ -126,6 +120,8 @@ module "cloudo_agent" {
     "CLOUDO_ENVIRONMENT"                  = var.env
     "CLOUDO_ENVIRONMENT_SHORT"            = substr(var.env, 0, 1)
     "FEATURE_DEV"                         = var.env == "dev" ? "true" : "false"
+    "AzureWebJobsStorage"                 = local.storage_connection_string
+    "APPINSIGHTS_INSTRUMENTATIONKEY"      = data.azurerm_application_insights.this.instrumentation_key
   }
 
   docker_image             = var.agent_image.image_name
@@ -168,15 +164,14 @@ module "cloudo_ui" {
   product_name        = var.product_name
   resource_group_name = var.resource_group_name
 
-  app_service_plan_name = module.cloudo_orchestrator.service_plan_name
-  app_service_plan_id   = module.cloudo_orchestrator.service_plan_id
+  app_service_plan_name = module.cloudo_orchestrator.plan_name
+  app_service_plan_id   = module.cloudo_orchestrator.plan_id
   plan_type             = "external"
 
   app_settings = {
-    "ORCHESTRATOR_URL"                    = "https://${module.cloudo_orchestrator.default_hostname}"
-    "API_URL"                             = "https://${module.cloudo_orchestrator.default_hostname}/api"
-    "STREAM_WS_URL"                       = "wss://${module.cloudo_orchestrator.default_hostname}/api/ws"
-    "FUNCTION_KEY"                        = module.cloudo_orchestrator.default_key
+    "ORCHESTRATOR_URL"                    = "https://${module.cloudo_orchestrator.default_site_hostname}"
+    "API_URL"                             = "https://${module.cloudo_orchestrator.default_site_hostname}/api"
+    "STREAM_WS_URL"                       = "wss://${module.cloudo_orchestrator.default_site_hostname}/api/ws"
     "CLOUDO_KEY"                          = random_password.internal_auth_token.result
     "GOOGLE_CLIENT_ID"                    = var.cloudo_google_sso_integration_client_id
     "WEBSITES_ENABLE_APP_SERVICE_STORAGE" = false
@@ -209,23 +204,19 @@ module "cloudo_ui" {
   always_on = true
 }
 
-# Workers Function Module
+# Workers (App Service for Containers)
 module "cloudo_worker" {
-  source   = "git::https://github.com/pagopa/terraform-azurerm-v4//IDH/app_service_function?ref=e68668b431093029d2e520122e1813a1d7d2f736" #v10.56.1
+  source   = "git::https://github.com/pagopa/terraform-azurerm-v4//IDH/app_service_webapp?ref=efc2e6a289efeee79f8297de953be0f9ecbeae64" #v10.57.0 (adds user_identity_ids support)
   for_each = var.workers_config.workers
 
-  env                                      = var.env
-  idh_resource_tier                        = var.cloudo_function_tier
-  name                                     = "${var.prefix}-cloudo-${each.key}"
-  location                                 = var.location
-  product_name                             = var.product_name
-  resource_group_name                      = var.resource_group_name
-  application_insights_instrumentation_key = data.azurerm_application_insights.this.instrumentation_key
+  env                 = var.env
+  idh_resource_tier   = var.cloudo_function_tier
+  name                = "${var.prefix}-cloudo-${each.key}"
+  location            = var.location
+  product_name        = var.product_name
+  resource_group_name = var.resource_group_name
 
-  default_storage_enable     = false
-  storage_account_name       = module.storage_account.name
-  storage_account_access_key = module.storage_account.primary_access_key
-  app_service_plan_name      = "${var.prefix}-cloudo-${each.value}-${each.key}-service-plan"
+  app_service_plan_name = "${var.prefix}-cloudo-${each.value}-${each.key}-service-plan"
 
   app_settings = {
     "QUEUE_NAME"                          = azurerm_storage_queue.this[each.key].name
@@ -238,15 +229,11 @@ module "cloudo_worker" {
     "AZURE_TENANT_ID"                     = azurerm_user_assigned_identity.identity.tenant_id
     "AZURE_CLIENT_ID"                     = azurerm_user_assigned_identity.identity.client_id
     "AZURE_SUBSCRIPTION_ID"               = data.azurerm_subscription.current.subscription_id
-    "AzureWebJobsFeatureFlags"            = "EnableWorkerIndexing"
-    "FUNCTIONS_WORKER_PROCESS_COUNT"      = 1
-    "FUNCTIONS_WORKER_RUNTIME"            = "python"
-    "DOTNET_RUNNING_IN_CONTAINER"         = true
     "WEBSITES_ENABLE_APP_SERVICE_STORAGE" = false
     "WEBSITES_PORT"                       = "80"
     "API_PREFIX"                          = var.fastapi_api_prefix
-    "ORCHESTRATOR_URL"                    = "https://${module.cloudo_orchestrator.default_hostname}/api/workers/register"
-    "RECEIVER_URL"                        = "https://${module.cloudo_orchestrator.default_hostname}/api/receiver"
+    "ORCHESTRATOR_URL"                    = "https://${module.cloudo_orchestrator.default_site_hostname}/api/workers/register"
+    "RECEIVER_URL"                        = "https://${module.cloudo_orchestrator.default_site_hostname}/api/receiver"
     "SESSION_SECRET"                      = random_password.session_secret.result
     "CLOUDO_SECRET_KEY"                   = random_password.internal_auth_token.result
     "WORKER_CAPABILITY"                   = each.value
@@ -257,6 +244,8 @@ module "cloudo_worker" {
     "CLOUDO_ENVIRONMENT_SHORT"            = substr(var.env, 0, 1)
     "FEATURE_DEV"                         = var.env == "dev" ? "true" : "false"
     "AKS_INTEGRATION_ENABLED"             = length(keys(var.aks_integration)) > 0 ? "true" : "false"
+    "AzureWebJobsStorage"                 = local.storage_connection_string
+    "APPINSIGHTS_INSTRUMENTATIONKEY"      = data.azurerm_application_insights.this.instrumentation_key
   }
 
   docker_image             = var.workers_config.image_name

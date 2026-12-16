@@ -1,45 +1,47 @@
-# Official base image for Azure Functions Python (Functions v4, Python 3.11)
-FROM mcr.microsoft.com/azure-functions/python:4-python3.11@sha256:6d9a3073fae3f3b1deca765638fcf78740005aa81069d7ac7312dcb25b53d1ef
+# syntax=docker/dockerfile:1
 
-# Build-time app path (set this when building)
-# Example:
-#   docker build --build-arg APP_PATH=src/core/agent -t yourimage .
+FROM python:3.14-slim AS builder
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
 ARG APP_PATH=.
 
-# Useful environment variables
-ENV AzureWebJobsScriptRoot=/home/site/wwwroot \
-    AzureFunctionsJobHost__Logging__Console__IsEnabled=true \
-    FUNCTIONS_WORKER_RUNTIME=python \
-    API_PREFIX=/api \
-    PYTHONPATH=/home/site/wwwroot \
-    PYTHONDONTWRITEBYTECODE=1 \
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+COPY ${APP_PATH}/requirements.txt /tmp/requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --upgrade pip && \
+    pip install -r /tmp/requirements.txt
+
+
+FROM python:3.14-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/home/site/wwwroot \
+    API_PREFIX=/api \
+    PATH="/opt/venv/bin:$PATH" \
     COPILOT_CLI_EXTRACT_DIR=/opt/copilot-cli \
     COPILOT_SKIP_CLI_DOWNLOAD=1
-
-# Use root for system packages and pip install
-USER root
 
 # Install tzdata to ensure proper zoneinfo behavior
 RUN apt-get update && apt-get upgrade -y && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tzdata && \
     rm -rf /var/lib/apt/lists/*
 
-# Copy only requirements first to leverage Docker layer cache
-COPY ${APP_PATH}/requirements.txt /tmp/requirements.txt
+COPY --from=builder /opt/venv /opt/venv
 
-# Install Python dependencies into the Functions runtime folder to avoid permission issues
-RUN python -m pip install --no-cache-dir --upgrade pip && \
-    python -m pip install --no-cache-dir -r /tmp/requirements.txt
-
-# Bake the Copilot SDK runtime binary at build time (COPILOT_CLI_EXTRACT_DIR
-# above), so AGENT_LLM_PROVIDER=copilot_sdk never pays a cold download on the
-# request path — and COPILOT_SKIP_CLI_DOWNLOAD=1 makes a broken bake fail
-# loudly at container start instead of silently reaching for the network.
+# Bake the Copilot runtime at build time so AGENT_LLM_PROVIDER=copilot_sdk
+# never pays a cold download on the request path.
 RUN python -m copilot download-runtime
 
-# Copy the Function App code into the script root
-COPY ${APP_PATH}/ /home/site/wwwroot/\
+ARG APP_PATH=.
+COPY ${APP_PATH}/ /home/site/wwwroot/
 
 WORKDIR /home/site/wwwroot
 
