@@ -60,10 +60,12 @@ def create_inline_script_temp_file(
     return temp_path
 
 
-def download_from_github(script_name: str, temp_dir: Optional[str] = None) -> str:
+def download_from_github(
+    script_name: str, temp_dir: Optional[str] = None, branch: Optional[str] = None
+) -> str:
     """
     Download a script from GitHub using the Contents API with proper auth.
-    Tries both Bearer and 'token' schemes and falls back to raw download.
+    Uses `branch` if given, else GITHUB_BRANCH (default main). Falls back to raw download.
     Returns the local temporary file path.
     """
     owner_repo = (GITHUB_REPO or "").strip()
@@ -71,7 +73,7 @@ def download_from_github(script_name: str, temp_dir: Optional[str] = None) -> st
         raise RuntimeError(
             "GITHUB_REPO must be set as 'owner/repo' (e.g., 'pagopa/payments-cloudo')"
         )
-    branch = (GITHUB_BRANCH or "main").strip()
+    branch = (branch or GITHUB_BRANCH or "main").strip()
     prefix = (GITHUB_PATH_PREFIX or "").strip().strip("/")
 
     path_parts = [p for p in [prefix, script_name] if p]
