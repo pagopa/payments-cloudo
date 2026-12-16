@@ -50,7 +50,7 @@ def dev_test_run(req: HttpRequest, log_table: Out, workers: str) -> HttpResponse
         return HttpResponse("Not found", status_code=404)
 
     try:
-        req_body = req.get_json()
+        req_body = req.get_json() or {}
     except ValueError:
         return HttpResponse(
             json.dumps({"error": "Invalid JSON in request body"}, ensure_ascii=False),

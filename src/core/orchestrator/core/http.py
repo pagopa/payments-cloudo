@@ -1,9 +1,5 @@
-"""Framework-agnostic HTTP request/response/output-binding types.
-
-These replace the equivalent `azure.functions` types (`HttpRequest`,
-`HttpResponse`, `Out`) with plain Python objects that have no dependency on
-an Azure Functions host, so route handlers written against this interface
-don't need to change when wired up as native FastAPI routes.
+"""
+Framework-agnostic HTTP request/response/output-binding types.
 """
 
 import json
@@ -11,6 +7,29 @@ from typing import Any, Optional
 
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
+
+
+class CaseInsensitiveDict(dict):
+    """HTTP header names are case-insensitive; Starlette's own Headers type
+    is too, but a plain dict() of it is not, so callers doing
+    headers.get("Authorization") would silently get None."""
+
+    def __init__(self, data: Optional[dict] = None):
+        super().__init__()
+        for k, v in dict(data or {}).items():
+            self[k] = v
+
+    def __setitem__(self, key, value):
+        super().__setitem__(key.lower() if isinstance(key, str) else key, value)
+
+    def __getitem__(self, key):
+        return super().__getitem__(key.lower() if isinstance(key, str) else key)
+
+    def __contains__(self, key):
+        return super().__contains__(key.lower() if isinstance(key, str) else key)
+
+    def get(self, key, default=None):
+        return super().get(key.lower() if isinstance(key, str) else key, default)
 
 
 class HttpResponse:
@@ -42,7 +61,7 @@ class HttpRequest:
     ):
         self.method = method
         self.url = url
-        self.headers = headers or {}
+        self.headers = CaseInsensitiveDict(headers)
         self.params = params or {}
         self.route_params = route_params or {}
         self._body = body
