@@ -19,7 +19,7 @@ def heartbeat(req: HttpRequest) -> HttpResponse:
         {
             "status": "ok",
             "time": now_utc,
-            "service": "RunbookTest",
+            "service": "Worker",
         },
         ensure_ascii=False,
     )

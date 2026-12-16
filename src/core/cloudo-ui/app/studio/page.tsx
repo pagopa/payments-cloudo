@@ -1619,7 +1619,7 @@ function TestScriptForm({
                 }
                 value={formData.scriptRef}
                 onChange={(e) => handleRefChange(e.target.value)}
-                placeholder="aks/aks-info.py"
+                placeholder="path/my-runbook.py"
               />
               <FormField
                 label="Branch (empty = default)"

@@ -149,4 +149,6 @@ async def _analyze_endpoint(request: Request) -> JSONResponse:
 
 @app.get(f"{API_PREFIX}/healthz", name="Healthz")
 def _healthz_endpoint() -> JSONResponse:
-    return JSONResponse({"status": "ok", "service": "agent"})
+    return JSONResponse(
+        {"status": "ok", "time": utils.utc_now_iso(), "service": "agent"}
+    )
