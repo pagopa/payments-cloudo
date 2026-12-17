@@ -14,9 +14,9 @@ locals {
   schedules_entities = flatten([
     for schedule_group, k in jsondecode(var.schedules) :
     [
-      for idx, item in k.entity :
+      for item in k.entity :
       {
-        schedule_key  = "${schedule_group}:${idx}"
+        schedule_key  = "${schedule_group}:${item.name}"
         entity        = item
         partition_key = k.partition_key
       }
@@ -74,7 +74,7 @@ resource "random_uuid" "schedule_ids" {
 resource "azurerm_storage_table_entity" "schedules" {
   for_each = {
     for i in local.schedules_entities :
-    i.entity => i
+    i.schedule_key => i
   }
 
   storage_table_id = var.schedules_table_id
