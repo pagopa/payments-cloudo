@@ -140,7 +140,8 @@ async def _analyze_endpoint(request: Request) -> JSONResponse:
     try:
         body = await request.json()
     except Exception as exc:
-        return JSONResponse({"error": f"Invalid JSON: {exc}"}, status_code=400)
+        logging.exception("Invalid JSON received by analyze endpoint: %s", exc)
+        return JSONResponse({"error": "Invalid JSON payload"}, status_code=400)
 
     result = service.analyze_failed_runbook_payload(body)
     status_code = 400 if "error" in result else 200
