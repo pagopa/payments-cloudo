@@ -43,6 +43,7 @@ output "storage_tables" {
     runbook_logger   = azurerm_storage_table.runbook_logger.name
     runbook_schemas  = azurerm_storage_table.runbook_schemas.name
     workers_registry = azurerm_storage_table.workers_registry.name
+    worker_runs      = azurerm_storage_table.worker_runs.name
     audit_logs       = azurerm_storage_table.audit_logs.name
     cloudo_schedules = azurerm_storage_table.cloudo_schedules.name
     cloudo_settings  = azurerm_storage_table.cloudo_settings.name

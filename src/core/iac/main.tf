@@ -348,6 +348,12 @@ resource "azurerm_storage_table" "cloudo_users" {
   storage_account_name = module.storage_account.name
 }
 
+# Shared run state of the worker (owner, heartbeat, stop requests) across uvicorn processes.
+resource "azurerm_storage_table" "worker_runs" {
+  name                 = "WorkerRuns"
+  storage_account_name = module.storage_account.name
+}
+
 resource "azurerm_storage_table" "cloudo_teams" {
   name                 = "CloudoTeams"
   storage_account_name = module.storage_account.name

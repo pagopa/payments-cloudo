@@ -79,6 +79,7 @@ spec:
                   "RunbookSchemas",
                   "RunbookLogs",
                   "WorkersRegistry",
+                  "WorkerRuns",
                   "CloudoUsers",
                   "CloudoSettings",
                   "CloudoAuditLogs",
