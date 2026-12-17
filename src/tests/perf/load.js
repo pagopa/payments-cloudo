@@ -1,5 +1,6 @@
 // Realistic mix at constant arrival rate (open model: latency growth can't
 // throttle the load). ~85% dashboard reads, ~15% Trigger.
+// Set CACHE_BUST=true to bypass the server-side response cache on logs_query.
 import { sleep } from "k6";
 import { assertSafeTarget, reads, trigger, summaryText } from "./lib/common.js";
 
@@ -7,6 +8,7 @@ const RATE = Number(__ENV.RATE || 20); // iterations per second
 const DURATION = __ENV.DURATION || "3m";
 
 export const options = {
+  summaryTrendStats: ["avg", "min", "med", "max", "p(90)", "p(95)", "p(99)"],
   scenarios: {
     mixed: {
       executor: "constant-arrival-rate",
@@ -33,12 +35,12 @@ export function setup() {
 export default function () {
   const r = Math.random();
   if (r < 0.15) trigger();
-  else if (r < 0.45) reads.logs();
-  else if (r < 0.6) reads.workers();
-  else if (r < 0.7) reads.schemas();
-  else if (r < 0.8) reads.runbooks();
-  else if (r < 0.88) reads.teams();
-  else if (r < 0.94) reads.audit();
+  else if (r < 0.25) reads.logs();
+  else if (r < 0.45) reads.workers();
+  else if (r < 0.6) reads.schemas();
+  else if (r < 0.72) reads.runbooks();
+  else if (r < 0.82) reads.teams();
+  else if (r < 0.9) reads.audit();
   else reads.healthz();
   sleep(0.1);
 }

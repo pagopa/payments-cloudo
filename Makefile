@@ -229,9 +229,13 @@ test-coverage-agent: coverage-agent
 # Performance tests (k6). Uses a local k6 if installed, else the grafana/k6 image.
 # Override target with e.g. `make perf-load BASE_URL=http://localhost:7071/api RATE=50`.
 PERF_BASE_URL ?= http://host.docker.internal:7071/api
-PERF_ENV := -e BASE_URL=$(or $(BASE_URL),$(PERF_BASE_URL)) $(foreach v,TRIGGER_ID ALLOW_REMOTE RATE DURATION START_RATE PEAK_RATE BURST_RATE,$(if $($(v)),-e $(v)=$($(v))))
+PERF_ENV := -e BASE_URL=$(or $(BASE_URL),$(PERF_BASE_URL)) $(foreach v,TRIGGER_ID ALLOW_REMOTE RATE DURATION CACHE_BUST START_RATE PEAK_RATE BURST_RATE,$(if $($(v)),-e $(v)=$($(v))))
 K6_RUN = $(if $(shell command -v k6),k6 run $(subst host.docker.internal,localhost,$(PERF_ENV)),$(DOCKER) run --rm -i --add-host=host.docker.internal:host-gateway -v $(CURDIR)/src/tests/perf:/perf -w /perf grafana/k6 run -e CLOUDO_KEY $(PERF_ENV))
 
-.PHONY: perf-smoke perf-load perf-stress perf-spike perf-soak
+.PHONY: perf-smoke perf-load perf-stress perf-spike perf-soak perf-clean
 perf-smoke perf-load perf-stress perf-spike perf-soak: perf-%:
 	$(if $(shell command -v k6),cd src/tests/perf && )$(K6_RUN) $(if $(shell command -v k6),,/perf/)$*.js
+
+# Remove the rows the perf tests wrote to local Azurite, so runs stay comparable.
+perf-clean:
+	python3 -W ignore src/tests/perf/clean.py

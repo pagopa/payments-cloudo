@@ -15,6 +15,32 @@ _queue_clients: dict[tuple[str, str], Any] = {}
 
 _blob_services: dict[str, Any] = {}
 
+# Routes run in a threadpool (up to ~40 threads) sharing cached clients; the
+# default requests pool of 10 connections would discard connections under load.
+HTTP_POOL_SIZE = int(os.getenv("STORAGE_HTTP_POOL_SIZE", "50"))
+_transport: Any = None
+
+
+def _http_transport():
+    """One shared requests transport with a pool sized for the threadpool."""
+    global _transport
+    if _transport is None:
+        import requests
+        from azure.core.pipeline.transport import RequestsTransport
+        from requests.adapters import HTTPAdapter
+        from urllib3.util.retry import Retry
+
+        session = requests.Session()
+        adapter = HTTPAdapter(
+            pool_connections=HTTP_POOL_SIZE,
+            pool_maxsize=HTTP_POOL_SIZE,
+            max_retries=Retry(total=False, redirect=False, raise_on_status=False),
+        )
+        session.mount("http://", adapter)
+        session.mount("https://", adapter)
+        _transport = RequestsTransport(session=session, session_owner=False)
+    return _transport
+
 
 def require_connection_string(conn_env: str = STORAGE_CONN) -> str:
     conn_str = (os.environ.get(conn_env) or "").strip()
@@ -30,7 +56,9 @@ def get_table_client(table_name: str, conn_env: str = STORAGE_CONN):
     key = (conn_str, table_name)
     client = _table_clients.get(key)
     if client is None:
-        client = TableClient.from_connection_string(conn_str, table_name=table_name)
+        client = TableClient.from_connection_string(
+            conn_str, table_name=table_name, transport=_http_transport()
+        )
         _table_clients[key] = client
     return client
 
@@ -51,6 +79,7 @@ def get_queue_client(queue_name: str, conn_env: str = STORAGE_CONN):
             queue_name=queue_name,
             message_encode_policy=TextBase64EncodePolicy(),
             message_decode_policy=TextBase64DecodePolicy(),
+            transport=_http_transport(),
         )
         _queue_clients[key] = client
     return client
@@ -62,7 +91,9 @@ def get_blob_service(conn_env: str = STORAGE_CONN):
     conn_str = require_connection_string(conn_env)
     service = _blob_services.get(conn_str)
     if service is None:
-        service = BlobServiceClient.from_connection_string(conn_str)
+        service = BlobServiceClient.from_connection_string(
+            conn_str, transport=_http_transport()
+        )
         _blob_services[conn_str] = service
     return service
 

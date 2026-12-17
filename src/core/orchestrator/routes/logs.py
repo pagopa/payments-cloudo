@@ -7,6 +7,7 @@ from typing import Any
 
 from core.config import DEFAULT_TEAM, STORAGE_CONNECTION, TABLE_AI_ANALYSIS, TABLE_NAME
 from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
+from core.response_cache import ResponseCache
 from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 from utils import create_cors_response
@@ -14,6 +15,40 @@ from utils import create_cors_response
 from core import executions, log_blobs, security, storage, team_access
 
 router = APIRouter()
+
+
+# Columns needed to filter, group and sort; everything else is fetched only for
+# the rows that survive the limit.
+_SLIM_COLUMNS = ["PartitionKey", "RowKey", "ExecId", "Status", "RequestedAt", "team"]
+_FULL_FETCH_CHUNK = 20
+
+
+def _fetch_full_rows(table_client, partition_key: str, rows: list[dict], columns):
+    """Replace slim rows with their full entities, keeping order."""
+
+    def esc(value: str) -> str:
+        return str(value or "").replace("'", "''")
+
+    keys = [str(r.get("RowKey") or "") for r in rows]
+    full: dict[str, dict] = {}
+    for i in range(0, len(keys), _FULL_FETCH_CHUNK):
+        end = i + _FULL_FETCH_CHUNK
+        chunk = keys[i:end]
+        row_filter = " or ".join(f"RowKey eq '{esc(k)}'" for k in chunk)
+        for e in table_client.query_entities(
+            query_filter=f"PartitionKey eq '{esc(partition_key)}' and ({row_filter})",
+            select=columns,
+        ):
+            full[str(e.get("RowKey") or "")] = dict(e)
+    return [full.get(k, r) for k, r in zip(keys, rows)]
+
+
+# One scan serves a burst of identical dashboard polls (see core.response_cache).
+_cache = ResponseCache("LOGS_QUERY_CACHE_SECONDS")
+
+
+def cached_logs_query(req: HttpRequest) -> HttpResponse:
+    return _cache.get_or_compute(req, logs_query)
 
 
 def get_log(req: HttpRequest, log_entity: str) -> HttpResponse:
@@ -263,9 +298,14 @@ def logs_query(req: HttpRequest) -> HttpResponse:
         if include_log_content or q:
             selected_columns.append("Log")
 
+        # Without free-text search, filtering needs only a few small columns:
+        # read those for the whole partition and load full rows for the page.
+        two_phase = not q
+        query_columns = _SLIM_COLUMNS if two_phase else selected_columns
+
         try:
             entities = table_client.query_entities(
-                query_filter=filter_query, select=selected_columns
+                query_filter=filter_query, select=query_columns
             )
             data = list(entities)
             data = team_access.filter_entities_by_team(data, req, session)
@@ -357,6 +397,22 @@ def logs_query(req: HttpRequest) -> HttpResponse:
         if len(filtered) > limit:
             filtered = filtered[:limit]
 
+        if two_phase and filtered:
+            try:
+                filtered = _fetch_full_rows(
+                    table_client, partition_key, filtered, selected_columns
+                )
+            except Exception as e:
+                logging.error(f"Failed to load full log rows: {e}")
+                return HttpResponse(
+                    json.dumps(
+                        {"error": "Failed to fetch data from storage"},
+                        ensure_ascii=False,
+                    ),
+                    status_code=500,
+                    mimetype="application/json",
+                )
+
         hydrated_items = []
         for item in filtered:
             if not include_log_content:
@@ -421,6 +477,6 @@ async def logs_query_route(request: Request):
     req = await from_starlette(request)
 
     def _work():
-        return to_starlette(logs_query(req))
+        return to_starlette(cached_logs_query(req))
 
     return await run_in_threadpool(_work)

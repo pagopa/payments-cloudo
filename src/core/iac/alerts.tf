@@ -1,14 +1,14 @@
-resource "azurerm_monitor_metric_alert" "function_failures" {
+resource "azurerm_monitor_metric_alert" "application_failures" {
   for_each = merge(
     { (module.cloudo_orchestrator.name) = module.cloudo_orchestrator.id },
     { for a in module.cloudo_agent : a.name => a.id },
     { for w in module.cloudo_worker : w.name => w.id }
   )
 
-  name                = "${var.prefix}-${var.env}-cloudo-func-fail-${each.key}"
+  name                = "${var.prefix}-${var.env}-cloudo-app-fail-${each.key}"
   resource_group_name = var.resource_group_name
   scopes              = [each.value]
-  description         = "Alert when function execution failures occur"
+  description         = "Alert when application execution failures occur"
   severity            = 2
 
   criteria {
@@ -20,17 +20,17 @@ resource "azurerm_monitor_metric_alert" "function_failures" {
   }
 }
 
-resource "azurerm_monitor_metric_alert" "function_duration" {
+resource "azurerm_monitor_metric_alert" "application_duration" {
   for_each = merge(
     { (module.cloudo_orchestrator.name) = module.cloudo_orchestrator.id },
     { for a in module.cloudo_agent : a.name => a.id },
     { for w in module.cloudo_worker : w.name => w.id }
   )
 
-  name                = "${var.prefix}-${var.env}-cloudo-func-duration-${each.key}"
+  name                = "${var.prefix}-${var.env}-cloudo-app-duration-${each.key}"
   resource_group_name = var.resource_group_name
   scopes              = [each.value]
-  description         = "Alert when function execution duration exceeds threshold"
+  description         = "Alert when application execution duration exceeds threshold"
   severity            = 2
 
   criteria {

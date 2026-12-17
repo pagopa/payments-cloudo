@@ -2,6 +2,7 @@ import concurrent.futures
 import logging
 import os
 import threading
+import time
 from contextlib import asynccontextmanager
 
 from core.config import QUEUE_NAME
@@ -9,6 +10,8 @@ from core.storage import get_queue_client
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from routes import processes, runbooks, system
+
+from core import registry, run_store
 
 API_PREFIX = os.getenv("API_PREFIX", "/api")
 POLL_SECONDS = float(os.getenv("FASTAPI_QUEUE_POLL_SECONDS", "2"))
@@ -147,11 +150,39 @@ def _run_heartbeat_timer() -> None:
         _STOP_EVENT.wait(HEARTBEAT_SECONDS)
 
 
+RUN_HEARTBEAT_SECONDS = max(
+    1.0, float(os.getenv("FASTAPI_RUN_HEARTBEAT_SECONDS", "15"))
+)
+STOP_POLL_SECONDS = max(0.5, float(os.getenv("FASTAPI_STOP_POLL_SECONDS", "2")))
+
+
+def _run_store_loop() -> None:
+    """Keep this process's runs alive in the shared store and honor stop requests."""
+    last_beat = 0.0
+    while not _STOP_EVENT.is_set():
+        try:
+            for exec_id in run_store.pending_stops():
+                logging.info("[%s] stop requested via shared store", exec_id)
+                processes.terminate_local(exec_id)
+
+            now = time.monotonic()
+            if now - last_beat >= RUN_HEARTBEAT_SECONDS:
+                with registry.ACTIVE_LOCK:
+                    mine = list(registry.ACTIVE_RUNS)
+                run_store.touch(mine)
+                run_store.cleanup_stale()
+                last_beat = now
+        except Exception as exc:
+            logging.warning("Worker run store loop failed: %s", exc)
+        _STOP_EVENT.wait(STOP_POLL_SECONDS)
+
+
 def _start_background_workers() -> None:
     _STOP_EVENT.clear()
     for target, name in (
         (_poll_runbook_queue, "worker-queue-poller"),
         (_run_heartbeat_timer, "worker-heartbeat"),
+        (_run_store_loop, "worker-run-store"),
     ):
         thread = threading.Thread(target=target, name=name, daemon=True)
         thread.start()

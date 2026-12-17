@@ -12,7 +12,7 @@ from typing import Any, Optional
 from core.config import WORKER_TEAM
 from utils import _format_requested_at
 
-from core import executor, registry, reporting
+from core import executor, registry, reporting, run_store
 
 
 def _short_error(e: Exception, max_len: int = 160) -> str:
@@ -79,8 +79,14 @@ def process_runbook(raw_payload: str) -> None:
     started_at = _format_requested_at()
 
     # Check if this execution is already running
+    # Runs of other processes/instances live in the shared store.
+    remote_runs = [
+        r
+        for r in run_store.list_active()
+        if r.get("exec_id") not in registry.ACTIVE_RUNS
+    ]
     with registry.ACTIVE_LOCK:
-        items = list(registry.ACTIVE_RUNS.values())
+        items = list(registry.ACTIVE_RUNS.values()) + remote_runs
         skip_reason = _inspect_duplicate_runs(items, payload)
         if skip_reason:
             log_msg = f"Execution {exec_id} skipped: {skip_reason}"
@@ -89,22 +95,29 @@ def process_runbook(raw_payload: str) -> None:
             return
 
     # Register the execution as "in progress" and notify
+    run_info = {
+        "exec_id": exec_id,
+        "id": payload.get("id"),
+        "name": payload.get("name"),
+        "runbook": payload.get("runbook"),
+        "run_args": payload.get("run_args"),
+        "worker": payload.get("worker"),
+        "group": payload.get("group"),
+        "initiator": payload.get("initiator"),
+        "requestedAt": payload.get("requestedAt"),
+        "startedAt": started_at,
+        "resource_info": payload.get("resource_info") or {},
+        "team": payload.get("team") or WORKER_TEAM,
+        "status": "running",
+    }
+
+    if not run_store.claim(run_info):
+        log_msg = f"Execution {exec_id} skipped: already running on another process"
+        logging.info(f"{log_prefix} {log_msg}")
+        reporting.dispatch_status(payload, status="skipped", log_message=log_msg)
+        return
     with registry.ACTIVE_LOCK:
-        registry.ACTIVE_RUNS[exec_id] = {
-            "exec_id": exec_id,
-            "id": payload.get("id"),
-            "name": payload.get("name"),
-            "runbook": payload.get("runbook"),
-            "run_args": payload.get("run_args"),
-            "worker": payload.get("worker"),
-            "group": payload.get("group"),
-            "initiator": payload.get("initiator"),
-            "requestedAt": payload.get("requestedAt"),
-            "startedAt": started_at,
-            "resource_info": payload.get("resource_info") or {},
-            "team": payload.get("team") or WORKER_TEAM,
-            "status": "running",
-        }
+        registry.ACTIVE_RUNS[exec_id] = run_info
 
     log_msg = f"{log_prefix} Job {payload.get('name')} started"
     reporting.dispatch_status(payload, status="running", log_message=log_msg)
@@ -238,3 +251,4 @@ def process_runbook(raw_payload: str) -> None:
         )
         with registry.ACTIVE_LOCK:
             registry.ACTIVE_RUNS.pop(exec_id, None)
+        run_store.release(exec_id)

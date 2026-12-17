@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from core.config import DEFAULT_TEAM, TABLE_AUDIT, TABLE_USERS
 from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
+from core.response_cache import ResponseCache
 from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 from utils import create_cors_response
@@ -12,6 +13,8 @@ from utils import create_cors_response
 from core import security, storage, team_access
 
 router = APIRouter()
+# The audit view scans up to 180 daily partitions; reuse it for a few seconds.
+_cache = ResponseCache("AUDIT_CACHE_SECONDS")
 
 
 def get_audit_logs(req: HttpRequest) -> HttpResponse:
@@ -109,6 +112,6 @@ async def get_audit_logs_route(request: Request):
     req = await from_starlette(request)
 
     def _work():
-        return to_starlette(get_audit_logs(req))
+        return to_starlette(_cache.get_or_compute(req, get_audit_logs))
 
     return await run_in_threadpool(_work)
