@@ -2,16 +2,11 @@ import json
 import logging
 import os
 
-import azure.functions as func
 import history
 import utils
 from analyzer import analyze
 from jsm_notes import add_jsm_alert_note, format_triage_note
 from models import FailedRunbookAlert
-from utils import (
-    STORAGE_CONNECTION,
-)
-from utils import get_queue_client as _get_queue_client  # noqa: F401  (used by fastapi_app poller)
 
 # =========================
 # Constants and Utilities
@@ -26,25 +21,9 @@ JSM_API_KEY_DEFAULT = (
     os.getenv("JSM_API_KEY_DEFAULT") or os.getenv("JSM_API_KEY") or ""
 ).strip()
 
-if os.getenv("LOCAL_DEV", "false").lower() != "true":
-    AUTH = func.AuthLevel.FUNCTION
-else:
-    AUTH = func.AuthLevel.ANONYMOUS
-
-app = func.FunctionApp()
-
-
-def _json_response(payload: dict, status_code: int = 200) -> func.HttpResponse:
-    return func.HttpResponse(
-        json.dumps(payload, ensure_ascii=False),
-        status_code=status_code,
-        mimetype="application/json",
-    )
-
 
 # =========================
-# Core processing (shared by queue trigger, HTTP endpoint and the FastAPI
-# background poller used when this service runs as a plain container).
+# Core processing (shared by the queue poller and the on-demand HTTP endpoint)
 # =========================
 
 
@@ -173,59 +152,3 @@ def analyze_failed_runbook_payload(raw_payload) -> dict:
         "jsm_note_posted": posted,
         "reused_from_history": reused,
     }
-
-
-# =========================
-# Queue trigger: AnalyzeFailedRunbook
-# =========================
-
-
-@app.queue_trigger(
-    arg_name="msg", queue_name=AI_ANALYSIS_QUEUE_NAME, connection=STORAGE_CONNECTION
-)
-def AnalyzeFailedRunbook(msg: func.QueueMessage) -> None:
-    """Consumes failed/errored runbook executions enqueued by the
-    orchestrator (queue: AI_ANALYSIS_QUEUE_NAME) and produces an asynchronous
-    AI triage note on the related JSM alert."""
-    try:
-        body = msg.get_body().decode("utf-8")
-        logging.info(
-            "Agent: dequeued message id=%s from %s", msg.id, AI_ANALYSIS_QUEUE_NAME
-        )
-        analyze_failed_runbook_payload(body)
-    except Exception as exc:
-        logging.error(
-            "Agent: failed to process queue message id=%s: %s",
-            msg.id,
-            exc,
-            exc_info=True,
-        )
-
-
-# =========================
-# HTTP Endpoint: Analyze (manual / on-demand re-analysis)
-# =========================
-
-
-@app.route(route="analyze", methods=[func.HttpMethod.POST], auth_level=AUTH)
-def Analyze(req: func.HttpRequest) -> func.HttpResponse:
-    """Synchronous HTTP endpoint, mainly for manual testing/local dev and for
-    on-demand re-analysis triggered from the ClouDO UI."""
-    try:
-        body = req.get_json()
-    except ValueError as exc:
-        return _json_response({"error": f"Invalid JSON: {exc}"}, status_code=400)
-
-    result = analyze_failed_runbook_payload(body)
-    status_code = 400 if "error" in result else 200
-    return _json_response(result, status_code=status_code)
-
-
-# =========================
-# HTTP Endpoint: healthz
-# =========================
-
-
-@app.route(route="healthz", auth_level=AUTH)
-def Healthz(req: func.HttpRequest) -> func.HttpResponse:
-    return _json_response({"status": "ok", "service": "agent"})

@@ -13,13 +13,13 @@ import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-import azure.functions as func
 import pytest
+from core.http import HttpRequest, Out
 
 from core import log_blobs, storage
 
 
-class FakeOut(func.Out):
+class FakeOut(Out):
     """Minimal table output binding stub that captures writes."""
 
     def __init__(self):
@@ -497,10 +497,9 @@ def test_receiver_ai_triage_enqueue_failure_does_not_raise(monkeypatch):
 def test_queue_trigger_receiver_delegates_toprocess():
     from routes.receiver import Receiver
 
-    msg = func.QueueMessage(body=json.dumps(make_body()).encode("utf-8"))
     out = FakeOut()
 
-    Receiver(msg, out)
+    Receiver(json.dumps(make_body()), out)
 
     log = json.loads(out.get())
     assert log["Status"] == "succeeded"
@@ -513,10 +512,9 @@ def test_queue_trigger_receiver_swallows_malformed_json():
     raised, and must not write a (garbage) log entity."""
     from routes.receiver import Receiver
 
-    msg = func.QueueMessage(body=b"not-json-at-all")
     out = FakeOut()
 
-    Receiver(msg, out)  # must not raise
+    Receiver("not-json-at-all", out)  # must not raise
 
     assert out.get() is None
 
@@ -524,10 +522,9 @@ def test_queue_trigger_receiver_swallows_malformed_json():
 def test_queue_trigger_receiver_handles_empty_message_body():
     from routes.receiver import Receiver
 
-    msg = func.QueueMessage(body=b"")
     out = FakeOut()
 
-    Receiver(msg, out)  # must not raise
+    Receiver("", out)  # must not raise
 
     assert out.get() is None
 
@@ -548,10 +545,9 @@ def test_queue_trigger_receiver_decodes_base64_body_when_host_does_not(monkeypat
 
     raw_json = json.dumps(make_body()).encode("utf-8")
     b64_body = base64.b64encode(raw_json)
-    msg = func.QueueMessage(body=b64_body)
     out = FakeOut()
 
-    Receiver(msg, out)  # must not raise, must still process the payload
+    Receiver(b64_body.decode("utf-8"), out)  # must not raise, must still process
 
     log = json.loads(out.get())
     assert log["Status"] == "succeeded"
@@ -563,8 +559,8 @@ def test_queue_trigger_receiver_decodes_base64_body_when_host_does_not(monkeypat
 # =========================
 
 
-def make_http_request(body: bytes) -> func.HttpRequest:
-    return func.HttpRequest(
+def make_http_request(body: bytes) -> HttpRequest:
+    return HttpRequest(
         method="POST",
         url="https://x/api/receiver",
         headers={"Content-Type": "application/json"},

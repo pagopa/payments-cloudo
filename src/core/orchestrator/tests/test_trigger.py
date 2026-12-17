@@ -13,13 +13,13 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 from urllib.parse import parse_qs, urlsplit
 
-import azure.functions as func
 import detection
 import escalation
 import pytest
 import smart_routing
 import worker_routing
 from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError
+from core.http import HttpRequest, HttpResponse, Out
 from routes import trigger as trigger_routes
 
 from core import audit, notify, security, storage
@@ -27,7 +27,7 @@ from core import audit, notify, security, storage
 OPERATOR = {"username": "alice", "role": "OPERATOR", "team": "default"}
 
 
-class FakeOut(func.Out):
+class FakeOut(Out):
     """Table output binding stub that records every write."""
 
     def __init__(self):
@@ -44,7 +44,7 @@ class FakeOut(func.Out):
 
 
 def make_request(method="POST", params=None, headers=None, route_params=None):
-    return func.HttpRequest(
+    return HttpRequest(
         method=method,
         url="https://x/api/Trigger",
         params=params or {},
@@ -204,7 +204,7 @@ def test_options_returns_cors_preflight_without_auth(env):
 
 
 def test_unauthenticated_request_returns_auth_error(env):
-    denied = func.HttpResponse("nope", status_code=401)
+    denied = HttpResponse("nope", status_code=401)
     env.auth.return_value = (None, denied)
 
     res, out = call()

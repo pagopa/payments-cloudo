@@ -6,12 +6,14 @@ import os
 import re
 import uuid
 
-import azure.functions as func
-from core.config import AUTH, STORAGE_CONN, TABLE_NAME, TABLE_WORKERS_SCHEMAS
+from core.config import TABLE_NAME, TABLE_WORKERS_SCHEMAS
+from core.http import HttpRequest, HttpResponse, Out, from_starlette, to_starlette
+from fastapi import APIRouter, Request
+from starlette.concurrency import run_in_threadpool
 
 from core import audit, executions, security, storage
 
-bp = func.Blueprint()
+router = APIRouter()
 
 MAX_LABEL_LENGTH = 40
 
@@ -27,20 +29,7 @@ def _dev_test_name(label: object, script_type: object, exec_id: str) -> str:
     return f"dev-test-{slug}-{exec_id[:8]}"
 
 
-@bp.route(route="dev/testrun", auth_level=AUTH)
-@bp.table_output(
-    arg_name="log_table",
-    table_name=TABLE_NAME,
-    connection=STORAGE_CONN,
-)
-@bp.table_input(
-    arg_name="workers",
-    table_name=TABLE_WORKERS_SCHEMAS,
-    connection=STORAGE_CONN,
-)
-def dev_test_run(
-    req: func.HttpRequest, log_table: func.Out[str], workers: str
-) -> func.HttpResponse:
+def dev_test_run(req: HttpRequest, log_table: Out, workers: str) -> HttpResponse:
     """
     Development endpoint to test runbook execution with feature flag.
     Accepts a runbook/script and arguments, selects a worker by capability using smart routing,
@@ -59,12 +48,12 @@ def dev_test_run(
     """
     # Feature flag for test execution
     if os.getenv("FEATURE_DEV", "false").lower() != "true":
-        return func.HttpResponse("Not found", status_code=404)
+        return HttpResponse("Not found", status_code=404)
 
     try:
-        req_body = req.get_json()
+        req_body = req.get_json() or {}
     except ValueError:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Invalid JSON in request body"}, ensure_ascii=False),
             status_code=400,
             mimetype="application/json",
@@ -116,7 +105,7 @@ def dev_test_run(
     )
 
     if not script and not script_ref:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps(
                 {"error": "missing 'script' or 'scriptRef' field in request body"},
                 ensure_ascii=False,
@@ -130,7 +119,7 @@ def dev_test_run(
     script_name = _dev_test_name(req_body.get("label"), script_type, exec_id)
 
     if not capability:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps(
                 {"error": "missing 'capability' field in request body"},
                 ensure_ascii=False,
@@ -157,7 +146,7 @@ def dev_test_run(
         target_queue = worker_routing(workers, schema)
 
         if not target_queue:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps(
                     {
                         "status": "error",
@@ -250,9 +239,7 @@ def dev_test_run(
             },
             ensure_ascii=False,
         )
-        return func.HttpResponse(
-            response_body, status_code=202, mimetype="application/json"
-        )
+        return HttpResponse(response_body, status_code=202, mimetype="application/json")
 
     except Exception as e:
         logging.error(
@@ -266,6 +253,18 @@ def dev_test_run(
             },
             ensure_ascii=False,
         )
-        return func.HttpResponse(
-            error_body, status_code=500, mimetype="application/json"
-        )
+        return HttpResponse(error_body, status_code=500, mimetype="application/json")
+
+
+@router.api_route("/dev/testrun", methods=["GET", "POST"], name="dev_test_run")
+async def dev_test_run_route(request: Request):
+    req = await from_starlette(request)
+
+    def _work():
+        out = Out()
+        workers = storage.query_table_rows(TABLE_WORKERS_SCHEMAS)
+        response = to_starlette(dev_test_run(req, out, workers))
+        storage.flush_table_output(TABLE_NAME, out)
+        return response
+
+    return await run_in_threadpool(_work)

@@ -5,6 +5,7 @@ import os
 from typing import Any, Optional, Union
 
 from core.config import STORAGE_CONN
+from core.http import Out
 
 _table_clients: dict[tuple[str, str], Any] = {}
 
@@ -79,3 +80,56 @@ def rows_from_binding(rows: Union[str, list[dict], None]) -> Optional[list[dict]
     except Exception:
         return None
     return parsed if isinstance(parsed, list) else None
+
+
+def query_table_rows(
+    table_name: str,
+    partition_key: Optional[str] = None,
+    query_filter: Optional[str] = None,
+) -> str:
+    """Fetch rows the same way the old table-input bindings did: a JSON-string
+    list, consumed via `rows_from_binding()`."""
+    table = get_table_client(table_name)
+    filter_parts = []
+    if partition_key is not None:
+        filter_parts.append(f"PartitionKey eq '{partition_key}'")
+    if query_filter:
+        filter_parts.append(query_filter)
+    combined_filter = (
+        " and ".join(filter_parts) if filter_parts else "PartitionKey ne ''"
+    )
+    rows = list(table.query_entities(query_filter=combined_filter))
+    return json.dumps(rows, ensure_ascii=False)
+
+
+def _normalize_table_entity(entity: dict[str, Any]) -> dict[str, Any]:
+    normalized: dict[str, Any] = {}
+    for key, value in entity.items():
+        if isinstance(value, (dict, list, tuple)):
+            normalized[key] = json.dumps(value, ensure_ascii=False)
+        else:
+            normalized[key] = value
+    return normalized
+
+
+def flush_table_output(table_name: str, out: Out) -> None:
+    table = get_table_client(table_name)
+    for raw in out.get_values():
+        if raw is None:
+            continue
+        parsed = json.loads(raw) if isinstance(raw, str) else raw
+        if isinstance(parsed, dict):
+            table.upsert_entity(entity=_normalize_table_entity(parsed))
+        elif isinstance(parsed, list):
+            for item in parsed:
+                if isinstance(item, dict):
+                    table.upsert_entity(entity=_normalize_table_entity(item))
+
+
+def flush_queue_output(queue_name: str, out: Out) -> None:
+    queue_client = get_queue_client(queue_name)
+    for raw in out.get_values():
+        if raw is None:
+            continue
+        msg = raw if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False)
+        queue_client.send_message(msg)

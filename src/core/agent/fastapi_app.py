@@ -2,12 +2,11 @@ import logging
 import os
 import threading
 from contextlib import asynccontextmanager
-from typing import Any
 
-import azure.functions as func
-import function_app as legacy
+import service
+import utils
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse
 
 API_PREFIX = os.getenv("API_PREFIX", "/api")
 POLL_SECONDS = float(os.getenv("FASTAPI_QUEUE_POLL_SECONDS", "5"))
@@ -18,7 +17,7 @@ _STOP_EVENT = threading.Event()
 _BACKGROUND_THREADS: list[threading.Thread] = []
 
 
-_LOG_FORMAT = "%(asctime)s | %(levelname)-8s | agent        | %(name)s | %(message)s"
+_LOG_FORMAT = "| %(levelname)-8s | agent        | %(name)s | %(message)s"
 _LOG_DATEFMT = "%Y-%m-%dT%H:%M:%S%z"
 # Third-party SDKs are chatty at INFO (full HTTP request/response dumps);
 # keep them quiet so application logs aren't drowned out.
@@ -46,39 +45,6 @@ def _configure_runtime_logging() -> None:
     access_logger.disabled = True
 
 
-def _make_http_request(
-    request: Request, path_params: dict, body: bytes
-) -> func.HttpRequest:
-    return func.HttpRequest(
-        method=request.method,
-        url=str(request.url),
-        params=dict(request.query_params),
-        headers=dict(request.headers),
-        route_params=path_params,
-        body=body,
-    )
-
-
-def _to_fastapi_response(result: Any) -> Response:
-    if isinstance(result, func.HttpResponse):
-        headers = dict(result.headers or {})
-        body = result.get_body()
-        media_type = result.mimetype or headers.get("content-type")
-        return Response(
-            content=body,
-            status_code=result.status_code,
-            headers=headers,
-            media_type=media_type,
-        )
-    if isinstance(result, Response):
-        return result
-    if isinstance(result, (dict, list)):
-        return JSONResponse(result)
-    if result is None:
-        return Response(status_code=204)
-    return Response(content=str(result))
-
-
 # =========================
 # Background queue poller (equivalent of the Azure Functions queue trigger
 # when this service runs as a plain FastAPI/uvicorn container in AKS).
@@ -88,7 +54,7 @@ def _to_fastapi_response(result: Any) -> Response:
 def _poll_analysis_queue() -> None:
     while not _STOP_EVENT.is_set():
         try:
-            queue = legacy._get_queue_client(legacy.AI_ANALYSIS_QUEUE_NAME)
+            queue = utils.get_queue_client(service.AI_ANALYSIS_QUEUE_NAME)
             messages = list(
                 queue.receive_messages(
                     messages_per_page=QUEUE_BATCH_SIZE,
@@ -104,7 +70,7 @@ def _poll_analysis_queue() -> None:
                     content = msg.content or ""
                     if isinstance(content, bytes):
                         content = content.decode("utf-8", errors="replace")
-                    legacy.analyze_failed_runbook_payload(content)
+                    service.analyze_failed_runbook_payload(content)
                 except Exception as exc:
                     logging.warning("Agent: AI analysis message failed: %s", exc)
                 finally:
@@ -169,26 +135,21 @@ def _admin_host_status() -> JSONResponse:
     return JSONResponse({"state": "Running"})
 
 
-async def _analyze_endpoint(request: Request):
-    body = await request.body()
-    req = _make_http_request(request, dict(request.path_params), body)
-    result = legacy.Analyze(req)
-    return _to_fastapi_response(result)
+@app.post(f"{API_PREFIX}/analyze", name="Analyze")
+async def _analyze_endpoint(request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+    except Exception as exc:
+        logging.exception("Invalid JSON received by analyze endpoint: %s", exc)
+        return JSONResponse({"error": "Invalid JSON payload"}, status_code=400)
+
+    result = service.analyze_failed_runbook_payload(body)
+    status_code = 400 if "error" in result else 200
+    return JSONResponse(result, status_code=status_code)
 
 
-async def _healthz_endpoint(request: Request):
-    body = await request.body()
-    req = _make_http_request(request, dict(request.path_params), body)
-    result = legacy.Healthz(req)
-    return _to_fastapi_response(result)
-
-
-app.add_api_route(
-    f"{API_PREFIX}/analyze",
-    endpoint=_analyze_endpoint,
-    methods=["POST"],
-    name="Analyze",
-)
-app.add_api_route(
-    f"{API_PREFIX}/healthz", endpoint=_healthz_endpoint, methods=["GET"], name="Healthz"
-)
+@app.get(f"{API_PREFIX}/healthz", name="Healthz")
+def _healthz_endpoint() -> JSONResponse:
+    return JSONResponse(
+        {"status": "ok", "time": utils.utc_now_iso(), "service": "agent"}
+    )

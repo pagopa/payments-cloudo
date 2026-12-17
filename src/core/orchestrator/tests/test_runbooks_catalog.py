@@ -1,8 +1,8 @@
 import json
 from unittest.mock import MagicMock, patch
 
-import azure.functions as func
 import pytest
+from core.http import HttpRequest
 from routes import runbooks
 
 
@@ -15,7 +15,7 @@ def _list_runbooks(monkeypatch, prefix: str, tree_paths: list[str]) -> list[str]
 
     github_response = MagicMock(status_code=200)
     github_response.json.return_value = {"tree": [{"path": p} for p in tree_paths]}
-    request = func.HttpRequest(
+    request = HttpRequest(
         method="GET", url="/api/runbooks/list", headers={}, params={}, body=b""
     )
 

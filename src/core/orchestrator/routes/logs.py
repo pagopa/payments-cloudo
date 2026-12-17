@@ -5,30 +5,18 @@ import logging
 from datetime import datetime
 from typing import Any
 
-import azure.functions as func
-from core.config import (
-    AUTH,
-    DEFAULT_TEAM,
-    STORAGE_CONNECTION,
-    TABLE_AI_ANALYSIS,
-    TABLE_NAME,
-)
+from core.config import DEFAULT_TEAM, STORAGE_CONNECTION, TABLE_AI_ANALYSIS, TABLE_NAME
+from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
+from fastapi import APIRouter, Request
+from starlette.concurrency import run_in_threadpool
 from utils import create_cors_response
 
 from core import executions, log_blobs, security, storage, team_access
 
-bp = func.Blueprint()
+router = APIRouter()
 
 
-@bp.route(route="logs/{partitionKey}/{execId}", auth_level=AUTH)
-@bp.table_input(
-    arg_name="log_entity",
-    table_name="RunbookLogs",
-    partition_key="{partitionKey}",
-    filter="ExecId eq '{execId}'",
-    connection="AzureWebJobsStorage",
-)
-def get_log(req: func.HttpRequest, log_entity: str) -> func.HttpResponse:
+def get_log(req: HttpRequest, log_entity: str) -> HttpResponse:
     """
     Returns the entity from the RunbookLogs table identified by PartitionKey and RowKey.
     Uso: GET /api/logs/{partitionKey}/{execId}
@@ -43,7 +31,7 @@ def get_log(req: func.HttpRequest, log_entity: str) -> func.HttpResponse:
 
     # If the entity does not exist, the binding returns None/empty.
     if not log_entity:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Entity not found"}, ensure_ascii=False),
             status_code=404,
             mimetype="application/json",
@@ -60,7 +48,7 @@ def get_log(req: func.HttpRequest, log_entity: str) -> func.HttpResponse:
                 DEFAULT_TEAM,
                 team_access.session_team(session),
             }:
-                return func.HttpResponse(
+                return HttpResponse(
                     json.dumps({"error": "Execution belongs to another team"}),
                     status_code=403,
                     mimetype="application/json",
@@ -71,15 +59,14 @@ def get_log(req: func.HttpRequest, log_entity: str) -> func.HttpResponse:
         logging.error(f"Failed to hydrate get_log entity: {e}")
 
     # log_entity is a JSON string of the complete entity
-    return func.HttpResponse(
+    return HttpResponse(
         log_entity,
         status_code=200,
         mimetype="application/json",
     )
 
 
-@bp.route(route="ai-analysis/{execId}", auth_level=AUTH)
-def get_ai_analysis(req: func.HttpRequest) -> func.HttpResponse:
+def get_ai_analysis(req: HttpRequest) -> HttpResponse:
     """Returns the AI Agent's triage result for a given exec_id, if any."""
     if req.method == "OPTIONS":
         return create_cors_response()
@@ -90,7 +77,7 @@ def get_ai_analysis(req: func.HttpRequest) -> func.HttpResponse:
 
     exec_id = req.route_params.get("execId")
     if not exec_id:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Missing execId"}, ensure_ascii=False),
             status_code=400,
             mimetype="application/json",
@@ -114,7 +101,7 @@ def get_ai_analysis(req: func.HttpRequest) -> func.HttpResponse:
                 "error": None,
                 "updated_at": None,
             }
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps(payload, ensure_ascii=False),
                 status_code=200,
                 mimetype="application/json",
@@ -123,7 +110,7 @@ def get_ai_analysis(req: func.HttpRequest) -> func.HttpResponse:
 
         analysis_raw = entity.get("analysis")
         if not team_access.filter_entities_by_team([dict(entity)], req, session):
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": "Analysis belongs to another team"}),
                 status_code=403,
                 mimetype="application/json",
@@ -141,14 +128,14 @@ def get_ai_analysis(req: func.HttpRequest) -> func.HttpResponse:
         }
     except Exception as e:
         logging.error(f"[{exec_id}] Error fetching AI analysis: {e}")
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Failed to fetch AI analysis"}, ensure_ascii=False),
             status_code=502,
             mimetype="application/json",
             headers={"Access-Control-Allow-Origin": "*"},
         )
 
-    return func.HttpResponse(
+    return HttpResponse(
         json.dumps(payload, ensure_ascii=False),
         status_code=200,
         mimetype="application/json",
@@ -156,19 +143,7 @@ def get_ai_analysis(req: func.HttpRequest) -> func.HttpResponse:
     )
 
 
-# TODO Manage empty partitions
-# @app.table_input(
-#     arg_name="rows",
-#     table_name=TABLE_NAME,
-#     partition_key="{partitionKey}",
-#     connection=STORAGE_CONN,
-# )
-@bp.route(
-    route="logs/query",
-    methods=[func.HttpMethod.GET, func.HttpMethod.OPTIONS],
-    auth_level=AUTH,
-)
-def logs_query(req: func.HttpRequest) -> func.HttpResponse:
+def logs_query(req: HttpRequest) -> HttpResponse:
     """
     Query dei log via Table Input Binding:
     - partitionKey (required) -> used for the binding
@@ -192,7 +167,7 @@ def logs_query(req: func.HttpRequest) -> func.HttpResponse:
 
         partition_key = (req.params.get("partitionKey") or "").strip()
         if not partition_key:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": "partitionKey required"}, ensure_ascii=False),
                 status_code=400,
                 mimetype="application/json",
@@ -296,7 +271,7 @@ def logs_query(req: func.HttpRequest) -> func.HttpResponse:
             data = team_access.filter_entities_by_team(data, req, session)
         except Exception as e:
             logging.error(f"Table query failed: {e}")
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps(
                     {"error": "Failed to fetch data from storage"}, ensure_ascii=False
                 ),
@@ -394,7 +369,7 @@ def logs_query(req: func.HttpRequest) -> func.HttpResponse:
                 hydrated_items.append(item)
 
         body = json.dumps({"items": hydrated_items}, ensure_ascii=False)
-        return func.HttpResponse(
+        return HttpResponse(
             body,
             status_code=200,
             mimetype="application/json",
@@ -405,8 +380,47 @@ def logs_query(req: func.HttpRequest) -> func.HttpResponse:
 
     except Exception as e:
         logging.exception("logs_query (binding) failed")
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": str(e)}, ensure_ascii=False),
             status_code=500,
             mimetype="application/json",
         )
+
+
+@router.api_route(
+    "/logs/{partitionKey}/{execId}", methods=["GET", "POST"], name="get_log"
+)
+async def get_log_route(request: Request, partitionKey: str, execId: str):
+    req = await from_starlette(request)
+
+    def _work():
+        log_entity = storage.query_table_rows(
+            "RunbookLogs",
+            partition_key=partitionKey,
+            query_filter=f"ExecId eq '{execId}'",
+        )
+        return to_starlette(get_log(req, log_entity))
+
+    return await run_in_threadpool(_work)
+
+
+@router.api_route(
+    "/ai-analysis/{execId}", methods=["GET", "POST"], name="get_ai_analysis"
+)
+async def get_ai_analysis_route(request: Request):
+    req = await from_starlette(request)
+
+    def _work():
+        return to_starlette(get_ai_analysis(req))
+
+    return await run_in_threadpool(_work)
+
+
+@router.api_route("/logs/query", methods=["GET", "OPTIONS"], name="logs_query")
+async def logs_query_route(request: Request):
+    req = await from_starlette(request)
+
+    def _work():
+        return to_starlette(logs_query(req))
+
+    return await run_in_threadpool(_work)

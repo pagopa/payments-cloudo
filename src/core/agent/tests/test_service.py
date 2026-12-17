@@ -1,6 +1,6 @@
 import json
 
-import function_app
+import service
 
 
 def _payload(**overrides):
@@ -20,9 +20,9 @@ def _payload(**overrides):
 
 
 def test_analyze_failed_runbook_payload_happy_path(monkeypatch):
-    monkeypatch.setattr(function_app, "JSM_API_KEY_DEFAULT", "secret")
-    monkeypatch.setattr(function_app.history, "get_history", lambda signature: None)
-    monkeypatch.setattr(function_app.history, "record_occurrence", lambda *a, **k: 1)
+    monkeypatch.setattr(service, "JSM_API_KEY_DEFAULT", "secret")
+    monkeypatch.setattr(service.history, "get_history", lambda signature: None)
+    monkeypatch.setattr(service.history, "record_occurrence", lambda *a, **k: 1)
 
     def _fake_analyze(alert):
         from analyzer import AnalysisResult
@@ -49,13 +49,13 @@ def test_analyze_failed_runbook_payload_happy_path(monkeypatch):
         written_calls["analysis"] = analysis
         written_calls["error"] = error
 
-    monkeypatch.setattr(function_app, "analyze", _fake_analyze)
-    monkeypatch.setattr(function_app, "add_jsm_alert_note", _fake_add_note)
+    monkeypatch.setattr(service, "analyze", _fake_analyze)
+    monkeypatch.setattr(service, "add_jsm_alert_note", _fake_add_note)
     monkeypatch.setattr(
-        function_app.utils, "write_analysis_result", _fake_write_analysis_result
+        service.utils, "write_analysis_result", _fake_write_analysis_result
     )
 
-    result = function_app.analyze_failed_runbook_payload(json.dumps(_payload()))
+    result = service.analyze_failed_runbook_payload(json.dumps(_payload()))
 
     assert result["exec_id"] == "exec-123"
     assert result["analysis"]["confidence"] == "high"
@@ -68,9 +68,9 @@ def test_analyze_failed_runbook_payload_happy_path(monkeypatch):
 
 
 def test_analyze_failed_runbook_payload_marks_total_failure_as_error(monkeypatch):
-    monkeypatch.setattr(function_app, "JSM_API_KEY_DEFAULT", "secret")
-    monkeypatch.setattr(function_app.history, "get_history", lambda signature: None)
-    monkeypatch.setattr(function_app.history, "record_occurrence", lambda *a, **k: 1)
+    monkeypatch.setattr(service, "JSM_API_KEY_DEFAULT", "secret")
+    monkeypatch.setattr(service.history, "get_history", lambda signature: None)
+    monkeypatch.setattr(service.history, "record_occurrence", lambda *a, **k: 1)
 
     def _fake_analyze(alert):
         from analyzer import AnalysisResult
@@ -89,20 +89,20 @@ def test_analyze_failed_runbook_payload_marks_total_failure_as_error(monkeypatch
         written_calls["status"] = status
         written_calls["error"] = error
 
-    monkeypatch.setattr(function_app, "analyze", _fake_analyze)
-    monkeypatch.setattr(function_app, "add_jsm_alert_note", lambda **kwargs: False)
+    monkeypatch.setattr(service, "analyze", _fake_analyze)
+    monkeypatch.setattr(service, "add_jsm_alert_note", lambda **kwargs: False)
     monkeypatch.setattr(
-        function_app.utils, "write_analysis_result", _fake_write_analysis_result
+        service.utils, "write_analysis_result", _fake_write_analysis_result
     )
 
-    function_app.analyze_failed_runbook_payload(json.dumps(_payload()))
+    service.analyze_failed_runbook_payload(json.dumps(_payload()))
 
     assert written_calls["status"] == "error"
     assert written_calls["error"] == "no credentials"
 
 
 def test_analyze_failed_runbook_payload_reuses_recurring_analysis(monkeypatch):
-    monkeypatch.setattr(function_app, "JSM_API_KEY_DEFAULT", "secret")
+    monkeypatch.setattr(service, "JSM_API_KEY_DEFAULT", "secret")
 
     prior_analysis = {
         "summary": "Disk full",
@@ -129,19 +129,13 @@ def test_analyze_failed_runbook_payload_reuses_recurring_analysis(monkeypatch):
         record_calls["analysis"] = analysis
         return 7
 
-    monkeypatch.setattr(function_app, "analyze", _fake_analyze)
-    monkeypatch.setattr(function_app, "add_jsm_alert_note", lambda **kwargs: True)
-    monkeypatch.setattr(
-        function_app.utils, "write_analysis_result", lambda **kwargs: None
-    )
-    monkeypatch.setattr(
-        function_app.history, "get_history", lambda signature: prior_entity
-    )
-    monkeypatch.setattr(
-        function_app.history, "record_occurrence", _fake_record_occurrence
-    )
+    monkeypatch.setattr(service, "analyze", _fake_analyze)
+    monkeypatch.setattr(service, "add_jsm_alert_note", lambda **kwargs: True)
+    monkeypatch.setattr(service.utils, "write_analysis_result", lambda **kwargs: None)
+    monkeypatch.setattr(service.history, "get_history", lambda signature: prior_entity)
+    monkeypatch.setattr(service.history, "record_occurrence", _fake_record_occurrence)
 
-    result = function_app.analyze_failed_runbook_payload(json.dumps(_payload()))
+    result = service.analyze_failed_runbook_payload(json.dumps(_payload()))
 
     assert not analyze_calls
     assert result["reused_from_history"] is True
@@ -152,27 +146,12 @@ def test_analyze_failed_runbook_payload_reuses_recurring_analysis(monkeypatch):
 
 
 def test_analyze_failed_runbook_payload_rejects_invalid_json():
-    result = function_app.analyze_failed_runbook_payload("not-json")
+    result = service.analyze_failed_runbook_payload("not-json")
 
     assert "error" in result
 
 
 def test_analyze_failed_runbook_payload_rejects_missing_exec_id():
-    result = function_app.analyze_failed_runbook_payload(
-        json.dumps(_payload(exec_id=""))
-    )
+    result = service.analyze_failed_runbook_payload(json.dumps(_payload(exec_id="")))
 
     assert "error" in result
-
-
-def test_healthz_returns_ok():
-    import azure.functions as func
-
-    req = func.HttpRequest(
-        method="GET", url="https://x/api/healthz", headers={}, params={}, body=b""
-    )
-    res = function_app.Healthz(req)
-
-    assert res.status_code == 200
-    body = json.loads(res.get_body())
-    assert body["status"] == "ok"

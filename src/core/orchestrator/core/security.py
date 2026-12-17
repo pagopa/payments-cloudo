@@ -7,8 +7,8 @@ import os
 from datetime import datetime, timezone
 from typing import Optional
 
-import azure.functions as func
 from core.config import APPROVAL_SECRET, DEFAULT_TEAM, SESSION_SECRET, TABLE_USERS
+from core.http import HttpRequest, HttpResponse
 
 from core import storage, team_access
 
@@ -116,8 +116,8 @@ def verify_session_token(token: str) -> tuple[bool, dict]:
 
 
 def get_authenticated_user(
-    req: func.HttpRequest,
-) -> tuple[Optional[dict], Optional[func.HttpResponse]]:
+    req: HttpRequest,
+) -> tuple[Optional[dict], Optional[HttpResponse]]:
     # 1. Check Bearer Token
     auth_header = req.headers.get("Authorization")
     if auth_header and auth_header.startswith("Bearer "):
@@ -172,7 +172,7 @@ def get_authenticated_user(
             "team": DEFAULT_TEAM,
         }, None
 
-    return None, func.HttpResponse(
+    return None, HttpResponse(
         json.dumps({"error": "Unauthorized: Missing or invalid credentials"}),
         status_code=401,
         mimetype="application/json",

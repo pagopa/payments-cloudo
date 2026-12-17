@@ -182,14 +182,14 @@ test-orchestrator:
 test-worker:
 	@echo "Running worker unit tests..."
 	cd $(WORKER_PATH) && \
-	  ( [ -x .venv/bin/pytest ] || (python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt pytest) ) && \
+	  ( [ -x .venv/bin/pytest ] || (python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt pytest httpx) ) && \
 	  .venv/bin/python -m pytest -q
 
 .PHONY: test-agent
 test-agent:
 	@echo "Running agent unit tests..."
 	cd $(AGENT_PATH) && \
-	  ( [ -x .venv/bin/pytest ] || (python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt pytest) ) && \
+	  ( [ -x .venv/bin/pytest ] || (python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt pytest httpx) ) && \
 	  .venv/bin/python -m pytest -q
 
 .PHONY: coverage test-coverage
@@ -210,7 +210,7 @@ test-coverage-orchestrator: coverage-orchestrator
 coverage-worker:
 	@echo "Running worker unit tests with coverage..."
 	cd $(WORKER_PATH) && \
-	  ( [ -x .venv/bin/pytest ] || (python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt pytest pytest-cov) ) && \
+	  ( [ -x .venv/bin/pytest ] || (python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt pytest pytest-cov httpx) ) && \
 	  ( .venv/bin/python -c "import pytest_cov" 2>/dev/null || .venv/bin/pip install -q pytest-cov ) && \
 	  .venv/bin/python -m pytest --cov=. --cov-report=term-missing
 
@@ -220,8 +220,18 @@ test-coverage-worker: coverage-worker
 coverage-agent:
 	@echo "Running agent unit tests with coverage..."
 	cd $(AGENT_PATH) && \
-	  ( [ -x .venv/bin/pytest ] || (python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt pytest pytest-cov) ) && \
+	  ( [ -x .venv/bin/pytest ] || (python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt pytest pytest-cov httpx) ) && \
 	  ( .venv/bin/python -c "import pytest_cov" 2>/dev/null || .venv/bin/pip install -q pytest-cov ) && \
 	  .venv/bin/python -m pytest --cov=. --cov-report=term-missing
 
 test-coverage-agent: coverage-agent
+
+# Performance tests (k6). Uses a local k6 if installed, else the grafana/k6 image.
+# Override target with e.g. `make perf-load BASE_URL=http://localhost:7071/api RATE=50`.
+PERF_BASE_URL ?= http://host.docker.internal:7071/api
+PERF_ENV := -e BASE_URL=$(or $(BASE_URL),$(PERF_BASE_URL)) $(foreach v,TRIGGER_ID ALLOW_REMOTE RATE DURATION START_RATE PEAK_RATE BURST_RATE,$(if $($(v)),-e $(v)=$($(v))))
+K6_RUN = $(if $(shell command -v k6),k6 run $(subst host.docker.internal,localhost,$(PERF_ENV)),$(DOCKER) run --rm -i --add-host=host.docker.internal:host-gateway -v $(CURDIR)/src/tests/perf:/perf -w /perf grafana/k6 run -e CLOUDO_KEY $(PERF_ENV))
+
+.PHONY: perf-smoke perf-load perf-stress perf-spike perf-soak
+perf-smoke perf-load perf-stress perf-spike perf-soak: perf-%:
+	$(if $(shell command -v k6),cd src/tests/perf && )$(K6_RUN) $(if $(shell command -v k6),,/perf/)$*.js

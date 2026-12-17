@@ -1,12 +1,6 @@
 output "cloudo_orchestrator_url" {
-  value       = "https://${module.cloudo_orchestrator.default_hostname}"
+  value       = "https://${module.cloudo_orchestrator.default_site_hostname}"
   description = "The URL of the Cloudo Orchestrator"
-}
-
-output "cloudo_orchestrator_key" {
-  value       = module.cloudo_orchestrator.default_key
-  description = "The default key for the Cloudo Orchestrator"
-  sensitive   = true
 }
 
 output "cloudo_ui_url" {
@@ -15,12 +9,12 @@ output "cloudo_ui_url" {
 }
 
 output "cloudo_workers_hostnames" {
-  value       = { for k, v in module.cloudo_worker : k => v.default_hostname }
+  value       = { for k, v in module.cloudo_worker : k => v.default_site_hostname }
   description = "The hostnames of the Cloudo Workers"
 }
 
 output "cloudo_agent_url" {
-  value       = length(module.cloudo_agent) > 0 ? "https://${module.cloudo_agent[0].default_hostname}" : null
+  value       = length(module.cloudo_agent) > 0 ? "https://${module.cloudo_agent[0].default_site_hostname}" : null
   description = "The URL of the Cloudo AI Agent"
 }
 

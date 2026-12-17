@@ -6,8 +6,8 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-import azure.functions as func
 import detection
+from core.http import HttpRequest
 from services.smart_routing_api import SmartRoutingApi
 from utils import format_requested_at, today_partition_key
 
@@ -42,7 +42,7 @@ class ExecutionRequest:
         return bool(self.monitor_condition and self.severity)
 
 
-def _schema_ids(req: func.HttpRequest, parsed_body: dict) -> list[str]:
+def _schema_ids(req: HttpRequest, parsed_body: dict) -> list[str]:
     """Schema ids from the alert payload, overridden by an explicit ?id=."""
     schema_id = parsed_body.get("schema_id")
     if (req.params.get("id")) is not None:
@@ -53,7 +53,7 @@ def _schema_ids(req: func.HttpRequest, parsed_body: dict) -> list[str]:
 
 
 def _routing_info(
-    req: func.HttpRequest, team: Optional[str], smart_routing: SmartRoutingApi
+    req: HttpRequest, team: Optional[str], smart_routing: SmartRoutingApi
 ) -> dict[str, Any]:
     """Notification targets: request overrides, then team config, then defaults."""
     token, channel = notify.get_default_notification_settings()
@@ -72,7 +72,7 @@ def _routing_info(
 
 
 def from_http(
-    req: func.HttpRequest, session: dict, smart_routing: SmartRoutingApi
+    req: HttpRequest, session: dict, smart_routing: SmartRoutingApi
 ) -> ExecutionRequest:
     route_params = getattr(req, "route_params", {}) or {}
     team = route_params.get("team")

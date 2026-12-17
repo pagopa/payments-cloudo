@@ -48,7 +48,7 @@ def test_claims_with_etag_and_writes_only_last_run_before_dispatching(engine):
     calls.attach_mock(schedule_table.update_entity, "claim")
     calls.attach_mock(queue.send_message, "dispatch")
 
-    schedules.scheduler_engine(None)
+    schedules.scheduler_engine()
 
     assert [c[0] for c in calls.mock_calls] == ["claim", "dispatch"]
     kwargs = schedule_table.update_entity.call_args.kwargs
@@ -65,7 +65,7 @@ def test_lost_claim_does_not_dispatch_or_log_the_run(engine, error):
     schedule_table.query_entities.return_value = [schedule_row()]
     schedule_table.update_entity.side_effect = error("claimed elsewhere")
 
-    schedules.scheduler_engine(None)
+    schedules.scheduler_engine()
 
     queue.send_message.assert_not_called()
     log_table.create_entity.assert_not_called()
@@ -78,7 +78,7 @@ def test_lost_claim_does_not_stop_the_other_schedules(engine):
     schedule_table.query_entities.return_value = [schedule_row(), other]
     schedule_table.update_entity.side_effect = [ResourceModifiedError("taken"), None]
 
-    schedules.scheduler_engine(None)
+    schedules.scheduler_engine()
 
     queue.send_message.assert_called_once()
     assert json.loads(queue.send_message.call_args.args[0])["id"] == "sched-2"
@@ -92,7 +92,7 @@ def test_recent_last_run_is_not_claimed(engine):
     last_run = datetime.now(ZoneInfo("Europe/Rome")).isoformat()
     schedule_table.query_entities.return_value = [schedule_row(last_run=last_run)]
 
-    schedules.scheduler_engine(None)
+    schedules.scheduler_engine()
 
     schedule_table.update_entity.assert_not_called()
     queue.send_message.assert_not_called()

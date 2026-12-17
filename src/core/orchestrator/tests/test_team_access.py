@@ -1,19 +1,19 @@
 import json
 
-import azure.functions as func
+from core.http import HttpRequest
 from routes import settings as settings_routes
 from services import approval_gate
 
 from core import operators, team_access
 
 
-def make_request(query: str = "") -> func.HttpRequest:
+def make_request(query: str = "") -> HttpRequest:
     url = f"https://example.test/api/resource{query}"
     params = {}
     if query:
         key, value = query.lstrip("?").split("=", 1)
         params[key] = value
-    return func.HttpRequest(method="GET", url=url, params=params, body=b"{}")
+    return HttpRequest(method="GET", url=url, params=params, body=b"{}")
 
 
 def test_default_and_own_team_are_visible_to_operator():

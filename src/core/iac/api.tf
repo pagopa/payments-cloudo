@@ -23,7 +23,7 @@ module "apim_api_cloudo_api_v1" {
   protocols = ["https"]
 
   # Backend base URL
-  service_url = "https://${module.cloudo_orchestrator.default_hostname}/api"
+  service_url = "https://${module.cloudo_orchestrator.default_site_hostname}/api"
 
   # API Definition Format
   content_format = "openapi"
@@ -34,7 +34,7 @@ module "apim_api_cloudo_api_v1" {
 
   # API Policies
   xml_content = templatefile("${path.module}/api/cloudo/v1/_base_policy.xml", {
-    backend_base_url = "https://${module.cloudo_orchestrator.default_hostname}/api"
+    backend_base_url = "https://${module.cloudo_orchestrator.default_site_hostname}/api"
   })
 
   # Subscription Configuration

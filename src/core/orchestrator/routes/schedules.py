@@ -6,21 +6,17 @@ import uuid
 from datetime import datetime
 from typing import Any, Optional
 
-import azure.functions as func
 from azure.core import MatchConditions
 from azure.core.exceptions import ResourceModifiedError, ResourceNotFoundError
-from core.config import (
-    AUTH,
-    DEFAULT_TEAM,
-    TABLE_NAME,
-    TABLE_SCHEDULES,
-    TABLE_WORKERS_SCHEMAS,
-)
+from core.config import DEFAULT_TEAM, TABLE_NAME, TABLE_SCHEDULES, TABLE_WORKERS_SCHEMAS
+from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
+from fastapi import APIRouter, Request
+from starlette.concurrency import run_in_threadpool
 from utils import as_bool, create_cors_response
 
 from core import audit, executions, security, storage, team_access
 
-bp = func.Blueprint()
+router = APIRouter()
 
 
 def _claim_schedule_run(table_client, schedule, claimed_at: datetime) -> bool:
@@ -147,12 +143,7 @@ def _dispatch_schedule_run(
     return exec_id
 
 
-@bp.route(
-    route="schedules/run",
-    methods=[func.HttpMethod.POST, func.HttpMethod.OPTIONS],
-    auth_level=AUTH,
-)
-def schedules_run_now(req: func.HttpRequest) -> func.HttpResponse:
+def schedules_run_now(req: HttpRequest) -> HttpResponse:
     if req.method == "OPTIONS":
         return create_cors_response()
 
@@ -161,7 +152,7 @@ def schedules_run_now(req: func.HttpRequest) -> func.HttpResponse:
         return error_res
 
     if session.get("role") == "VIEWER":
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Unauthorized: Viewer cannot run schedules"}),
             status_code=403,
             mimetype="application/json",
@@ -174,7 +165,7 @@ def schedules_run_now(req: func.HttpRequest) -> func.HttpResponse:
         body = None
     schedule_id = (body or {}).get("id") if isinstance(body, dict) else None
     if not schedule_id:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Missing id"}),
             status_code=400,
             headers={"Access-Control-Allow-Origin": "*"},
@@ -186,14 +177,14 @@ def schedules_run_now(req: func.HttpRequest) -> func.HttpResponse:
             partition_key="Schedule", row_key=schedule_id
         )
     except Exception:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": f"Schedule '{schedule_id}' not found"}),
             status_code=404,
             headers={"Access-Control-Allow-Origin": "*"},
         )
 
     if not team_access.can_modify_entity(schedule, session):
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Schedule belongs to another team"}),
             status_code=403,
             headers={"Access-Control-Allow-Origin": "*"},
@@ -212,7 +203,7 @@ def schedules_run_now(req: func.HttpRequest) -> func.HttpResponse:
             initiator=session.get("username"),
         )
     except Exception as e:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": str(e)}),
             status_code=500,
             headers={"Access-Control-Allow-Origin": "*"},
@@ -225,24 +216,14 @@ def schedules_run_now(req: func.HttpRequest) -> func.HttpResponse:
         details=f"Manual run triggered, ExecId: {exec_id}",
     )
 
-    return func.HttpResponse(
+    return HttpResponse(
         json.dumps({"success": True, "exec_id": exec_id}),
         status_code=200,
         headers={"Access-Control-Allow-Origin": "*"},
     )
 
 
-@bp.route(
-    route="schedules",
-    methods=[
-        func.HttpMethod.GET,
-        func.HttpMethod.POST,
-        func.HttpMethod.DELETE,
-        func.HttpMethod.OPTIONS,
-    ],
-    auth_level=AUTH,
-)
-def schedules_management(req: func.HttpRequest) -> func.HttpResponse:
+def schedules_management(req: HttpRequest) -> HttpResponse:
     if req.method == "OPTIONS":
         return create_cors_response()
 
@@ -263,7 +244,7 @@ def schedules_management(req: func.HttpRequest) -> func.HttpResponse:
         return error_res
 
     if req.method in ["POST", "DELETE"] and session.get("role") == "VIEWER":
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Unauthorized: Viewer cannot modify schedules"}),
             status_code=403,
             mimetype="application/json",
@@ -296,14 +277,14 @@ def schedules_management(req: func.HttpRequest) -> func.HttpResponse:
                         "team": team_access.entity_team(e),
                     }
                 )
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps(schedules),
                 status_code=200,
                 mimetype="application/json",
                 headers={"Access-Control-Allow-Origin": "*"},
             )
         except Exception:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps([]),
                 status_code=200,
                 headers={"Access-Control-Allow-Origin": "*"},
@@ -313,7 +294,7 @@ def schedules_management(req: func.HttpRequest) -> func.HttpResponse:
         try:
             body = req.get_json()
             if not isinstance(body, dict):
-                return func.HttpResponse(
+                return HttpResponse(
                     json.dumps({"error": "Invalid request body"}),
                     status_code=400,
                     headers={"Access-Control-Allow-Origin": "*"},
@@ -329,16 +310,14 @@ def schedules_management(req: func.HttpRequest) -> func.HttpResponse:
                 existing = None
 
             if existing and not team_access.can_modify_entity(existing, session):
-                return func.HttpResponse(
+                return HttpResponse(
                     json.dumps({"error": "Schedule belongs to another team"}),
                     status_code=403,
                 )
 
             team, team_error = team_access.requested_write_team(body, session, existing)
             if team_error:
-                return func.HttpResponse(
-                    json.dumps({"error": team_error}), status_code=403
-                )
+                return HttpResponse(json.dumps({"error": team_error}), status_code=403)
 
             if _is_terraform_locked(existing):
                 immutable_fields = [
@@ -353,7 +332,7 @@ def schedules_management(req: func.HttpRequest) -> func.HttpResponse:
                     if field in body and (body.get(field) or "") != (
                         existing.get(field) or ""
                     ):
-                        return func.HttpResponse(
+                        return HttpResponse(
                             json.dumps(
                                 {
                                     "error": "Terraform-managed schedule allows only enabled toggle. Other fields are read-only."
@@ -365,7 +344,7 @@ def schedules_management(req: func.HttpRequest) -> func.HttpResponse:
                 if "oncall" in body and as_bool(
                     body.get("oncall"), default=True
                 ) != as_bool(existing.get("oncall"), default=True):
-                    return func.HttpResponse(
+                    return HttpResponse(
                         json.dumps(
                             {
                                 "error": "Terraform-managed schedule allows only enabled toggle. Other fields are read-only."
@@ -421,13 +400,13 @@ def schedules_management(req: func.HttpRequest) -> func.HttpResponse:
                 target=schedule_id,
                 details=f"Name: {entity.get('name')}, Cron: {entity.get('cron')}",
             )
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"success": True, "id": schedule_id}),
                 status_code=200,
                 headers={"Access-Control-Allow-Origin": "*"},
             )
         except Exception as e:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": str(e)}),
                 status_code=500,
                 headers={"Access-Control-Allow-Origin": "*"},
@@ -437,7 +416,7 @@ def schedules_management(req: func.HttpRequest) -> func.HttpResponse:
         try:
             schedule_id = req.params.get("id")
             if not schedule_id:
-                return func.HttpResponse(
+                return HttpResponse(
                     json.dumps({"error": "Missing id"}),
                     status_code=400,
                     headers={"Access-Control-Allow-Origin": "*"},
@@ -448,14 +427,14 @@ def schedules_management(req: func.HttpRequest) -> func.HttpResponse:
                     partition_key="Schedule", row_key=schedule_id
                 )
             except Exception:
-                return func.HttpResponse(
+                return HttpResponse(
                     json.dumps({"error": f"Schedule '{schedule_id}' not found"}),
                     status_code=404,
                     headers={"Access-Control-Allow-Origin": "*"},
                 )
 
             if _is_terraform_locked(existing):
-                return func.HttpResponse(
+                return HttpResponse(
                     json.dumps(
                         {
                             "error": "Terraform-managed schedule is read-only and cannot be deleted."
@@ -466,7 +445,7 @@ def schedules_management(req: func.HttpRequest) -> func.HttpResponse:
                 )
 
             if not team_access.can_modify_entity(existing, session):
-                return func.HttpResponse(
+                return HttpResponse(
                     json.dumps({"error": "Schedule belongs to another team"}),
                     status_code=403,
                 )
@@ -477,26 +456,20 @@ def schedules_management(req: func.HttpRequest) -> func.HttpResponse:
                 action="SCHEDULE_DELETE",
                 target=schedule_id,
             )
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"success": True}),
                 status_code=200,
                 headers={"Access-Control-Allow-Origin": "*"},
             )
         except Exception as e:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": str(e)}),
                 status_code=500,
                 headers={"Access-Control-Allow-Origin": "*"},
             )
 
 
-@bp.schedule(
-    schedule="0 */1 * * * *",
-    arg_name="schedulerTimer",
-    run_on_startup=False,
-    use_monitor=False,
-)
-def scheduler_engine(schedulerTimer: func.TimerRequest) -> None:
+def scheduler_engine() -> None:
     """
     Scheduler Engine: Check for scheduled runbooks and execute them.
     """
@@ -550,3 +523,29 @@ def scheduler_engine(schedulerTimer: func.TimerRequest) -> None:
 
     except Exception as e:
         logging.error(f"[Scheduler] Error: {e}")
+
+
+@router.api_route(
+    "/schedules/run", methods=["POST", "OPTIONS"], name="schedules_run_now"
+)
+async def schedules_run_now_route(request: Request):
+    req = await from_starlette(request)
+
+    def _work():
+        return to_starlette(schedules_run_now(req))
+
+    return await run_in_threadpool(_work)
+
+
+@router.api_route(
+    "/schedules",
+    methods=["GET", "POST", "DELETE", "OPTIONS"],
+    name="schedules_management",
+)
+async def schedules_management_route(request: Request):
+    req = await from_starlette(request)
+
+    def _work():
+        return to_starlette(schedules_management(req))
+
+    return await run_in_threadpool(_work)

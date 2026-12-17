@@ -4,38 +4,29 @@ import json
 import logging
 import os
 
-import azure.functions as func
 import requests
 from core.config import QUEUE_NAME, WORKER_TEAM
+from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
+from fastapi import APIRouter, Request
 from utils import _utc_now_iso
 
-bp = func.Blueprint()
+router = APIRouter()
 
 
-@bp.route(route="healthz", auth_level=func.AuthLevel.ANONYMOUS)
-def heartbeat(req: func.HttpRequest) -> func.HttpResponse:
+def heartbeat(req: HttpRequest) -> HttpResponse:
     now_utc = _utc_now_iso()
     body = json.dumps(
         {
             "status": "ok",
             "time": now_utc,
-            "service": "RunbookTest",
+            "service": "Worker",
         },
         ensure_ascii=False,
     )
-    return func.HttpResponse(body, status_code=200, mimetype="application/json")
+    return HttpResponse(body, status_code=200, mimetype="application/json")
 
 
-@bp.schedule(
-    schedule="0 */1 * * * *",
-    arg_name="HeartBeatTimer",
-    run_on_startup=True,
-    use_monitor=False,
-)
-def heartbeat_trigger(HeartBeatTimer: func.TimerRequest) -> None:
-    if HeartBeatTimer.past_due:
-        logging.debug("The timer is past due!")
-
+def heartbeat_trigger() -> None:
     url = os.getenv("ORCHESTRATOR_URL", "http://orchestrator/api/workers/register")
     key = os.getenv("CLOUDO_SECRET_KEY")
 
@@ -53,3 +44,9 @@ def heartbeat_trigger(HeartBeatTimer: func.TimerRequest) -> None:
         logging.debug("Heartbeat sent successfully")
     except Exception as e:
         logging.error(f"Failed to send heartbeat: {e}")
+
+
+@router.api_route("/healthz", methods=["GET", "POST"], name="heartbeat")
+async def heartbeat_route(request: Request):
+    req = await from_starlette(request)
+    return to_starlette(heartbeat(req))

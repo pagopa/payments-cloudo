@@ -3,21 +3,18 @@
 import json
 from datetime import datetime, timedelta, timezone
 
-import azure.functions as func
-from core.config import AUTH, DEFAULT_TEAM, TABLE_AUDIT, TABLE_USERS
+from core.config import DEFAULT_TEAM, TABLE_AUDIT, TABLE_USERS
+from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
+from fastapi import APIRouter, Request
+from starlette.concurrency import run_in_threadpool
 from utils import create_cors_response
 
 from core import security, storage, team_access
 
-bp = func.Blueprint()
+router = APIRouter()
 
 
-@bp.route(
-    route="audit",
-    methods=[func.HttpMethod.GET, func.HttpMethod.OPTIONS],
-    auth_level=AUTH,
-)
-def get_audit_logs(req: func.HttpRequest) -> func.HttpResponse:
+def get_audit_logs(req: HttpRequest) -> HttpResponse:
     if req.method == "OPTIONS":
         return create_cors_response()
 
@@ -29,7 +26,7 @@ def get_audit_logs(req: func.HttpRequest) -> func.HttpResponse:
         return error_res
 
     if session.get("role") not in ["ADMIN", "OPERATOR", "VIEWER"]:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps(
                 {"error": "Unauthorized: Admin, Operator or Viewer role required"}
             ),
@@ -93,15 +90,25 @@ def get_audit_logs(req: func.HttpRequest) -> func.HttpResponse:
         if limit:
             logs = logs[:limit]
 
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps(logs),
             status_code=200,
             mimetype="application/json",
             headers={"Access-Control-Allow-Origin": "*"},
         )
     except Exception:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps([]),
             status_code=200,
             headers={"Access-Control-Allow-Origin": "*"},
         )
+
+
+@router.api_route("/audit", methods=["GET", "OPTIONS"], name="get_audit_logs")
+async def get_audit_logs_route(request: Request):
+    req = await from_starlette(request)
+
+    def _work():
+        return to_starlette(get_audit_logs(req))
+
+    return await run_in_threadpool(_work)

@@ -12,29 +12,27 @@ by `processes` / `processes/stop`.
 
 import json
 
-import azure.functions as func
+from core.http import HttpRequest
 from routes import system
 
 from core import reporting, security
 
 
 def test_healthz_is_anonymous_and_reports_ok():
-    req = func.HttpRequest(
-        "GET", "https://x/api/healthz", params={}, headers={}, body=b""
-    )
+    req = HttpRequest("GET", "https://x/api/healthz", params={}, headers={}, body=b"")
     res = system.heartbeat(req)
 
     assert res.status_code == 200
     body = json.loads(res.get_body())
     assert body["status"] == "ok"
-    assert body["service"] == "RunbookTest"
+    assert body["service"] == "Worker"
     assert "time" in body
 
 
 def test_is_authorized_request_requires_matching_secret_key(monkeypatch):
     monkeypatch.setattr(security, "CLOUDO_SECRET_KEY", "test-secret")
 
-    authorized_req = func.HttpRequest(
+    authorized_req = HttpRequest(
         "GET",
         "https://x/api/processes",
         params={},
@@ -43,7 +41,7 @@ def test_is_authorized_request_requires_matching_secret_key(monkeypatch):
     )
     assert security.is_authorized_request(authorized_req) is True
 
-    wrong_key_req = func.HttpRequest(
+    wrong_key_req = HttpRequest(
         "GET",
         "https://x/api/processes",
         params={},
@@ -52,7 +50,7 @@ def test_is_authorized_request_requires_matching_secret_key(monkeypatch):
     )
     assert security.is_authorized_request(wrong_key_req) is False
 
-    no_key_req = func.HttpRequest(
+    no_key_req = HttpRequest(
         "GET", "https://x/api/processes", params={}, headers={}, body=b""
     )
     assert security.is_authorized_request(no_key_req) is False
@@ -63,7 +61,7 @@ def test_is_authorized_request_rejects_everything_when_no_secret_configured(
 ):
     monkeypatch.setattr(security, "CLOUDO_SECRET_KEY", "")
 
-    req = func.HttpRequest(
+    req = HttpRequest(
         "GET",
         "https://x/api/processes",
         params={},

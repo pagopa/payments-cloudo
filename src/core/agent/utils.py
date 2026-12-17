@@ -27,6 +27,10 @@ def sanitize_setting_value(value: str) -> str:
     return _INVISIBLE_WHITESPACE_RE.sub(" ", value).strip()
 
 
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def decode_base64(value: str) -> str:
     if not value:
         return ""

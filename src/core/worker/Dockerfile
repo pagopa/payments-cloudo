@@ -1,53 +1,63 @@
-# Official base image for Azure Functions Python (Functions v4, Python 3.11)
-FROM mcr.microsoft.com/azure-functions/python:4-python3.11@sha256:6d9a3073fae3f3b1deca765638fcf78740005aa81069d7ac7312dcb25b53d1ef
+# syntax=docker/dockerfile:1
 
-ARG APP_PATH=.
-ARG TERRAFORM_VERSION=1.14.8
+FROM python:3.14-slim AS builder
 
-# Helpful environment variables
-ENV AzureWebJobsScriptRoot=/home/site/wwwroot \
-    AzureFunctionsJobHost__Logging__Console__IsEnabled=true \
-    API_PREFIX=/api \
-    PYTHONPATH=/home/site/wwwroot \
-    PYTHONDONTWRITEBYTECODE=1 \
+ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-# Install tzdata to ensure proper zoneinfo behavior
-USER root
-RUN curl -sL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor | tee /etc/apt/trusted.gpg.d/microsoft.gpg > /dev/null && \
-    AZ_REPO=$(lsb_release -cs) && \
-    echo "deb [arch=amd64] https://packages.microsoft.com/repos/azure-cli/ $AZ_REPO main" | tee /etc/apt/sources.list.d/azure-cli.list && \
-    apt-get update && apt-get upgrade -y && \
+ARG APP_PATH=.
+
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+COPY ${APP_PATH}/requirements.txt /tmp/requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --upgrade pip && \
+    pip install -r /tmp/requirements.txt
+
+
+FROM python:3.14-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/home/site/wwwroot \
+    API_PREFIX=/api \
+    PATH="/opt/venv/bin:$PATH"
+
+ARG TERRAFORM_VERSION=1.14.8
+
+# az CLI comes from requirements.txt (pip): the MS apt repo for azure-cli
+# lags behind Debian's codenames. Copied early so `az aks install-cli` below can use it.
+COPY --from=builder /opt/venv /opt/venv
+
+RUN apt-get update && apt-get upgrade -y && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    tzdata \
-    azure-cli \
-    apt-transport-https \
-    ca-certificates \
-    curl \
-    jq \
-    git \
-    postgresql-client \
-    unzip \
+        tzdata \
+        ca-certificates \
+        curl \
+        jq \
+        git \
+        postgresql-client \
     && curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl" \
     && install -o root -g root -m 0755 kubectl /usr/local/bin/kubectl \
+    && rm kubectl \
     && az aks install-cli \
-    && rm -rf /var/lib/apt/lists/* kubectl
+    && rm -rf /var/lib/apt/lists/*
 
-# Install terraform binary
-RUN curl -fsSL https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip -o /tmp/terraform.zip \
-  && unzip /tmp/terraform.zip -d /tmp \
-  && mv /tmp/terraform /usr/local/bin/ \
-  && rm -rf /tmp/* \
-  && terraform version
+# Terraform binary (kept in its own layer: a version bump here doesn't
+# invalidate the az/kubectl layer above). unzip is only needed transiently.
+RUN apt-get update && apt-get install -y --no-install-recommends unzip \
+    && curl -fsSL https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip -o /tmp/terraform.zip \
+    && unzip /tmp/terraform.zip -d /usr/local/bin \
+    && rm -rf /tmp/terraform.zip \
+    && apt-get purge -y --auto-remove unzip \
+    && rm -rf /var/lib/apt/lists/* \
+    && terraform version
 
-# Copy only requirements first to leverage Docker layer cache
-COPY ${APP_PATH}/requirements.txt /tmp/requirements.txt
-
-# Install Python dependencies into the Functions runtime folder to avoid permission issues
-RUN python -m pip install --no-cache-dir --upgrade pip && \
-    python -m pip install --no-cache-dir -r /tmp/requirements.txt
-
-# Copy the Function App code
+ARG APP_PATH=.
 COPY ${APP_PATH}/ /home/site/wwwroot/
 
 WORKDIR /home/site/wwwroot

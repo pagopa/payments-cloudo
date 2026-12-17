@@ -4,21 +4,18 @@ import json
 import logging
 from datetime import datetime, timedelta, timezone
 
-import azure.functions as func
-from core.config import AUTH, DEFAULT_TEAM, TABLE_USERS
+from core.config import DEFAULT_TEAM, TABLE_USERS
+from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
+from fastapi import APIRouter, Request
+from starlette.concurrency import run_in_threadpool
 from utils import create_cors_response
 
 from core import audit, operators, security, storage, team_access
 
-bp = func.Blueprint()
+router = APIRouter()
 
 
-@bp.route(
-    route="auth/register",
-    methods=[func.HttpMethod.POST, func.HttpMethod.OPTIONS],
-    auth_level=func.AuthLevel.ANONYMOUS,
-)
-def auth_register(req: func.HttpRequest) -> func.HttpResponse:
+def auth_register(req: HttpRequest) -> HttpResponse:
     if req.method == "OPTIONS":
         return create_cors_response()
 
@@ -29,7 +26,7 @@ def auth_register(req: func.HttpRequest) -> func.HttpResponse:
         email = body.get("email")
 
         if not username or not password or not email:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": "Username, password and email required"}),
                 status_code=400,
                 mimetype="application/json",
@@ -40,7 +37,7 @@ def auth_register(req: func.HttpRequest) -> func.HttpResponse:
 
         try:
             table_client.get_entity(partition_key="Operator", row_key=username)
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": "Username already exists"}),
                 status_code=409,
                 mimetype="application/json",
@@ -75,7 +72,7 @@ def auth_register(req: func.HttpRequest) -> func.HttpResponse:
             details=f"user: {username}, email: {email}",
         )
 
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"success": True}),
             status_code=201,
             mimetype="application/json",
@@ -83,7 +80,7 @@ def auth_register(req: func.HttpRequest) -> func.HttpResponse:
         )
     except Exception as e:
         logging.error(f"Registration error: {e}")
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Registration failed"}),
             status_code=500,
             mimetype="application/json",
@@ -91,12 +88,7 @@ def auth_register(req: func.HttpRequest) -> func.HttpResponse:
         )
 
 
-@bp.route(
-    route="auth/login",
-    methods=[func.HttpMethod.POST, func.HttpMethod.OPTIONS],
-    auth_level=func.AuthLevel.ANONYMOUS,
-)
-def auth_login(req: func.HttpRequest) -> func.HttpResponse:
+def auth_login(req: HttpRequest) -> HttpResponse:
     if req.method == "OPTIONS":
         return create_cors_response()
 
@@ -106,7 +98,7 @@ def auth_login(req: func.HttpRequest) -> func.HttpResponse:
         password = body.get("password")
 
         if not username or not password:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": "Username and password required"}),
                 status_code=400,
                 mimetype="application/json",
@@ -152,7 +144,7 @@ def auth_login(req: func.HttpRequest) -> func.HttpResponse:
 
         if is_valid:
             if user_entity.get("role") == "PENDING":
-                return func.HttpResponse(
+                return HttpResponse(
                     json.dumps(
                         {"error": "Account pending approval. Contact administrator."}
                     ),
@@ -178,7 +170,7 @@ def auth_login(req: func.HttpRequest) -> func.HttpResponse:
                 team=team_access.entity_team(user_entity),
             )
 
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps(
                     {
                         "success": True,
@@ -197,7 +189,7 @@ def auth_login(req: func.HttpRequest) -> func.HttpResponse:
                 headers={"Access-Control-Allow-Origin": "*"},
             )
         else:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": "Invalid credentials"}),
                 status_code=401,
                 mimetype="application/json",
@@ -212,7 +204,7 @@ def auth_login(req: func.HttpRequest) -> func.HttpResponse:
             details=f"user: {body.get('username')}",
         )
 
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Authentication failed"}),
             status_code=401,
             mimetype="application/json",
@@ -220,12 +212,7 @@ def auth_login(req: func.HttpRequest) -> func.HttpResponse:
         )
 
 
-@bp.route(
-    route="auth/google",
-    methods=[func.HttpMethod.POST, func.HttpMethod.OPTIONS],
-    auth_level=func.AuthLevel.ANONYMOUS,
-)
-def auth_google(req: func.HttpRequest) -> func.HttpResponse:
+def auth_google(req: HttpRequest) -> HttpResponse:
     if req.method == "OPTIONS":
         return create_cors_response()
 
@@ -233,7 +220,7 @@ def auth_google(req: func.HttpRequest) -> func.HttpResponse:
         body = req.get_json()
         access_token = body.get("access_token")
         if not access_token:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": "Google access token required"}),
                 status_code=400,
                 mimetype="application/json",
@@ -249,7 +236,7 @@ def auth_google(req: func.HttpRequest) -> func.HttpResponse:
         )
 
         if not google_res.ok:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": "Invalid Google token"}),
                 status_code=401,
                 mimetype="application/json",
@@ -261,7 +248,7 @@ def auth_google(req: func.HttpRequest) -> func.HttpResponse:
         picture = google_user.get("picture")
 
         if not email:
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": "Email not provided by Google"}),
                 status_code=400,
                 mimetype="application/json",
@@ -315,7 +302,7 @@ def auth_google(req: func.HttpRequest) -> func.HttpResponse:
                 target=user_entity.get("email"),
                 details=f"Provider: Google, user: {user_entity.get('RowKey')}",
             )
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": "Account pending approval."}),
                 status_code=403,
                 mimetype="application/json",
@@ -337,7 +324,7 @@ def auth_google(req: func.HttpRequest) -> func.HttpResponse:
             details=f"Provider: Google, user: {user_entity.get('RowKey')}, email: {user_entity.get('email')}, role: {user_entity.get('role')}",
         )
 
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps(
                 {
                     "success": True,
@@ -359,7 +346,7 @@ def auth_google(req: func.HttpRequest) -> func.HttpResponse:
 
     except Exception as e:
         logging.error(f"Google Auth error: {e}")
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "Internal server error during Google SSO"}),
             status_code=500,
             mimetype="application/json",
@@ -367,12 +354,7 @@ def auth_google(req: func.HttpRequest) -> func.HttpResponse:
         )
 
 
-@bp.route(
-    route="auth/profile",
-    methods=[func.HttpMethod.GET, func.HttpMethod.POST, func.HttpMethod.OPTIONS],
-    auth_level=AUTH,
-)
-def auth_profile(req: func.HttpRequest) -> func.HttpResponse:
+def auth_profile(req: HttpRequest) -> HttpResponse:
     if req.method == "OPTIONS":
         return create_cors_response()
 
@@ -390,7 +372,7 @@ def auth_profile(req: func.HttpRequest) -> func.HttpResponse:
             partition_key="Operator", row_key=username
         )
     except Exception:
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps({"error": "User profile not found"}),
             status_code=404,
             mimetype="application/json",
@@ -398,7 +380,7 @@ def auth_profile(req: func.HttpRequest) -> func.HttpResponse:
         )
 
     if req.method == "GET":
-        return func.HttpResponse(
+        return HttpResponse(
             json.dumps(
                 {
                     "username": user_entity.get("RowKey"),
@@ -425,7 +407,7 @@ def auth_profile(req: func.HttpRequest) -> func.HttpResponse:
             requested_team = body.get("team")
 
             if requested_team is not None and not team_access.is_admin(session):
-                return func.HttpResponse(
+                return HttpResponse(
                     json.dumps({"error": "Only administrators can assign teams"}),
                     status_code=403,
                     mimetype="application/json",
@@ -438,7 +420,7 @@ def auth_profile(req: func.HttpRequest) -> func.HttpResponse:
 
             if new_email:
                 if is_sso and new_email != user_entity.get("email"):
-                    return func.HttpResponse(
+                    return HttpResponse(
                         json.dumps({"error": "Email cannot be modified for SSO users"}),
                         status_code=403,
                         mimetype="application/json",
@@ -448,7 +430,7 @@ def auth_profile(req: func.HttpRequest) -> func.HttpResponse:
 
             if new_password:
                 if is_sso:
-                    return func.HttpResponse(
+                    return HttpResponse(
                         json.dumps(
                             {"error": "Password cannot be modified for SSO users"}
                         ),
@@ -477,7 +459,7 @@ def auth_profile(req: func.HttpRequest) -> func.HttpResponse:
                 details=f"Updated profile for {username} (generate_token={generate_token})",
             )
 
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps(
                     {
                         "success": True,
@@ -492,9 +474,51 @@ def auth_profile(req: func.HttpRequest) -> func.HttpResponse:
             )
         except Exception as e:
             logging.error(f"Profile update error: {e}")
-            return func.HttpResponse(
+            return HttpResponse(
                 json.dumps({"error": "Failed to update profile"}),
                 status_code=500,
                 mimetype="application/json",
                 headers={"Access-Control-Allow-Origin": "*"},
             )
+
+
+@router.api_route("/auth/register", methods=["POST", "OPTIONS"], name="auth_register")
+async def auth_register_route(request: Request):
+    req = await from_starlette(request)
+
+    def _work():
+        return to_starlette(auth_register(req))
+
+    return await run_in_threadpool(_work)
+
+
+@router.api_route("/auth/login", methods=["POST", "OPTIONS"], name="auth_login")
+async def auth_login_route(request: Request):
+    req = await from_starlette(request)
+
+    def _work():
+        return to_starlette(auth_login(req))
+
+    return await run_in_threadpool(_work)
+
+
+@router.api_route("/auth/google", methods=["POST", "OPTIONS"], name="auth_google")
+async def auth_google_route(request: Request):
+    req = await from_starlette(request)
+
+    def _work():
+        return to_starlette(auth_google(req))
+
+    return await run_in_threadpool(_work)
+
+
+@router.api_route(
+    "/auth/profile", methods=["GET", "POST", "OPTIONS"], name="auth_profile"
+)
+async def auth_profile_route(request: Request):
+    req = await from_starlette(request)
+
+    def _work():
+        return to_starlette(auth_profile(req))
+
+    return await run_in_threadpool(_work)

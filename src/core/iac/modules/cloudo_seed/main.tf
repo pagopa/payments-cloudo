@@ -74,7 +74,7 @@ resource "random_uuid" "schedule_ids" {
 resource "azurerm_storage_table_entity" "schedules" {
   for_each = {
     for i in local.schedules_entities :
-    i.schedule_key => i
+    i.entity => i
   }
 
   storage_table_id = var.schedules_table_id

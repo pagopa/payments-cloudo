@@ -6,9 +6,9 @@ import os
 from dataclasses import dataclass
 from typing import Any, Optional
 
-import azure.functions as func
 import worker_routing
 from core.config import DEFAULT_TEAM
+from core.http import HttpRequest, HttpResponse
 from models import Schema
 from services import dispatch
 from services.smart_routing_api import SmartRoutingApi
@@ -20,8 +20,8 @@ _CORS = {"Access-Control-Allow-Origin": "*"}
 
 def json_response(
     payload: dict, status_code: int, headers: Optional[dict] = None
-) -> func.HttpResponse:
-    return func.HttpResponse(
+) -> HttpResponse:
+    return HttpResponse(
         json.dumps(payload, ensure_ascii=False),
         status_code=status_code,
         mimetype="application/json",
@@ -60,7 +60,7 @@ class PendingDecision:
         return executions.build_exec_log_prefix(self.exec_id, self.initiator)
 
 
-def viewer_forbidden(verb: str) -> func.HttpResponse:
+def viewer_forbidden(verb: str) -> HttpResponse:
     return json_response(
         {"error": f"Unauthorized: Viewer cannot {verb} executions"},
         status_code=403,
@@ -68,12 +68,12 @@ def viewer_forbidden(verb: str) -> func.HttpResponse:
     )
 
 
-def route_exec_id(req: func.HttpRequest) -> str:
+def route_exec_id(req: HttpRequest) -> str:
     route_params = getattr(req, "route_params", {}) or {}
     return (route_params.get("execId") or "").strip()
 
 
-def resolve_approver(req: func.HttpRequest) -> tuple[str, Optional[dict]]:
+def resolve_approver(req: HttpRequest) -> tuple[str, Optional[dict]]:
     """Who is deciding, and the session the team check must use."""
     if os.getenv("LOCAL_DEV", "false").lower() != "true":
         session, error_res = security.get_authenticated_user(req)
@@ -99,8 +99,8 @@ def resolve_approver(req: func.HttpRequest) -> tuple[str, Optional[dict]]:
 
 
 def verify_link(
-    req: func.HttpRequest, exec_id: str
-) -> tuple[Optional[PendingDecision], Optional[func.HttpResponse]]:
+    req: HttpRequest, exec_id: str
+) -> tuple[Optional[PendingDecision], Optional[HttpResponse]]:
     """Validate the signed link (?p=&s=) for this execution."""
     if not exec_id:
         return None, json_response({"error": "Missing execId in route"}, 400)
@@ -114,7 +114,7 @@ def verify_link(
 
 def already_decided(
     today_logs: str, exec_id: str, headers: Optional[dict] = None
-) -> Optional[func.HttpResponse]:
+) -> Optional[HttpResponse]:
     rows = storage.rows_from_binding(today_logs) or []
     if executions.only_pending_for_exec(rows, exec_id):
         return None
@@ -125,7 +125,7 @@ def already_decided(
 
 def load_schema(
     schemas: str, schema_id: str
-) -> tuple[Optional[Schema], Optional[func.HttpResponse]]:
+) -> tuple[Optional[Schema], Optional[HttpResponse]]:
     parsed = storage.rows_from_binding(schemas)
     if parsed is None:
         return None, json_response({"error": "Schemas not available"}, 500)
@@ -138,7 +138,7 @@ def load_schema(
 
 def team_forbidden(
     session: Optional[dict], resource_team: str
-) -> Optional[func.HttpResponse]:
+) -> Optional[HttpResponse]:
     if (
         session
         and not team_access.is_admin(session)
@@ -213,9 +213,9 @@ def enqueue_approved_run(
             "queue": target_queue,
             "payload": queue_payload,
         }
-    except Exception as e:
-        logging.error(f"{pending.log_prefix} ❌ Queue send failed: {e}")
-        return 500, {"error": str(e)}
+    except Exception:
+        logging.exception(f"{pending.log_prefix} ❌ Queue send failed")
+        return 500, {"error": "Internal server error"}
 
 
 def route_decision(

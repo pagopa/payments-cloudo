@@ -2,13 +2,13 @@
 import json
 from unittest.mock import MagicMock, patch
 
-import azure.functions as func
+from core.http import HttpRequest
 from routes import processes
 
 from core import registry, reporting, security
 
 
-class FakeOut(func.Out):
+class FakeOut:
     """Minimal Out binding stub capturing the value passed to set()."""
 
     def __init__(self):
@@ -49,7 +49,7 @@ def test_list_processes_returns_active_runs(monkeypatch):
         "status": "running",
     }
 
-    req = func.HttpRequest(
+    req = HttpRequest(
         "GET",
         "https://x/api/processes?q=N",
         params={},
@@ -67,9 +67,7 @@ def test_list_processes_returns_active_runs(monkeypatch):
 def test_list_processes_rejects_unauthorized_request(monkeypatch):
     monkeypatch.setattr(security, "CLOUDO_SECRET_KEY", "test-secret")
 
-    req = func.HttpRequest(
-        "GET", "https://x/api/processes", params={}, headers={}, body=b""
-    )
+    req = HttpRequest("GET", "https://x/api/processes", params={}, headers={}, body=b"")
     res = processes.list_processes(req)
     assert res.status_code == 401
 
@@ -100,7 +98,7 @@ def test_stop_process_terminates_and_reports(monkeypatch):
     with patch.object(
         reporting, "_send_status_to_receiver", return_value=True
     ) as send_status:
-        req = func.HttpRequest(
+        req = HttpRequest(
             "DELETE",
             "https://x/api/processes/stop?exec_id=exec-999",
             params={"exec_id": "exec-999"},
@@ -129,7 +127,7 @@ def test_stop_process_terminates_and_reports(monkeypatch):
 def test_stop_process_rejects_unauthorized_request(monkeypatch):
     monkeypatch.setattr(security, "CLOUDO_SECRET_KEY", "test-secret")
 
-    req = func.HttpRequest(
+    req = HttpRequest(
         "DELETE",
         "https://x/api/processes/stop?exec_id=exec-999",
         params={"exec_id": "exec-999"},
@@ -145,7 +143,7 @@ def test_stop_process_returns_404_for_unknown_exec_id(monkeypatch):
     monkeypatch.setattr(security, "CLOUDO_SECRET_KEY", "test-secret")
 
     registry.PROCESS_BY_EXEC.clear()
-    req = func.HttpRequest(
+    req = HttpRequest(
         "DELETE",
         "https://x/api/processes/stop?exec_id=does-not-exist",
         params={"exec_id": "does-not-exist"},

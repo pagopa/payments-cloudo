@@ -7,9 +7,9 @@ import types
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
-import azure.functions as func
 import escalation
 from core.config import APPROVAL_TTL_MIN, DEFAULT_TEAM
+from core.http import HttpRequest, HttpResponse, Out
 from models import Schema
 from services.execution_request import ExecutionRequest
 from services.smart_routing_api import SmartRoutingApi
@@ -291,12 +291,12 @@ def _notify_jsm(
 
 
 def request_approval(
-    req: func.HttpRequest,
+    req: HttpRequest,
     execution: ExecutionRequest,
     schema: Schema,
-    log_table: func.Out[str],
+    log_table: Out,
     smart_routing: SmartRoutingApi,
-) -> func.HttpResponse:
+) -> HttpResponse:
     expires_at = (
         (datetime.now(timezone.utc) + timedelta(minutes=APPROVAL_TTL_MIN))
         .isoformat()
@@ -392,7 +392,7 @@ def request_approval(
         },
         ensure_ascii=False,
     )
-    return func.HttpResponse(
+    return HttpResponse(
         body,
         status_code=202,
         mimetype="application/json",
