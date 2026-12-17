@@ -108,11 +108,14 @@ export const reads = {
   runbooks: () => call("runbooks", "GET", "/runbooks/list"),
   schemas: () => call("schemas", "GET", "/schemas"),
   teams: () => call("teams", "GET", "/teams"),
+  // CACHE_BUST=true makes every request unique, so the server cache can't hide the scan cost.
   logs: () =>
     call(
       "logs_query",
       "GET",
-      `/logs/query?partitionKey=${romePartitionKey()}&latestOnly=true`,
+      `/logs/query?partitionKey=${romePartitionKey()}&latestOnly=true${
+        __ENV.CACHE_BUST === "true" ? `&_=${Math.random()}` : ""
+      }`,
     ),
   audit: () => call("audit", "GET", "/audit"),
 };

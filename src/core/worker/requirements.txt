@@ -13,6 +13,7 @@ azure-mgmt-consumption
 azure-keyvault-secrets
 azure-mgmt-subscription
 azure-storage-blob
+azure-data-tables
 azure-storage-queue
 azure-cli
 azure-identity

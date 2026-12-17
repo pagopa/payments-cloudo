@@ -5,6 +5,7 @@ import logging
 import os
 from datetime import datetime, timedelta
 
+from azure.core.exceptions import ResourceNotFoundError
 from core.config import DEFAULT_TEAM, TABLE_TEAMS, TABLE_WORKERS_SCHEMAS
 from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
 from fastapi import APIRouter, Request
@@ -331,9 +332,12 @@ def worker_cleanup() -> None:
 
         count = 0
         for w in dead_workers:
-            table_client.delete_entity(
-                partition_key=w["PartitionKey"], row_key=w["RowKey"]
-            )
+            try:
+                table_client.delete_entity(
+                    partition_key=w["PartitionKey"], row_key=w["RowKey"]
+                )
+            except ResourceNotFoundError:
+                continue  # another process already removed it
             logging.debug(
                 f"[Cleanup] Deleted zombie: {w['RowKey']} (Partition: {w['PartitionKey']})"
             )

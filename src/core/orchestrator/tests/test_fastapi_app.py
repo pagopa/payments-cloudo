@@ -1,6 +1,6 @@
 import asyncio
 import json
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
@@ -45,3 +45,22 @@ def test_healthz_route_is_wired_up():
     res = client.get("/api/healthz")
     assert res.status_code == 200
     assert res.json()["status"] == "ok"
+
+
+def test_worker_cleanup_tolerates_concurrent_delete(monkeypatch):
+    from azure.core.exceptions import ResourceNotFoundError
+    from routes import workers
+
+    from core import storage
+
+    table = MagicMock()
+    table.query_entities.return_value = [
+        {"PartitionKey": "p", "RowKey": "gone"},
+        {"PartitionKey": "p", "RowKey": "alive"},
+    ]
+    table.delete_entity.side_effect = [ResourceNotFoundError("x"), None]
+    monkeypatch.setattr(storage, "get_table_client", lambda name: table)
+
+    workers.worker_cleanup()
+
+    assert table.delete_entity.call_count == 2

@@ -13,6 +13,7 @@ declare -a TABLE_NAME=(
   "CloudoTeams"
   "CloudoAiAnalysis"
   "CloudoAIRunbookStory"
+  "WorkerRuns"
 )
 declare -a QUEUE_NAME=(
   "local"
