@@ -25,7 +25,7 @@ def test_healthz_is_anonymous_and_reports_ok():
     assert res.status_code == 200
     body = json.loads(res.get_body())
     assert body["status"] == "ok"
-    assert body["service"] == "RunbookTest"
+    assert body["service"] == "Worker"
     assert "time" in body
 
 

@@ -18,6 +18,7 @@ from fastapi import APIRouter, Request
 from models import Schema
 from services import approval_gate, dispatch, execution_request, smart_routing_api
 from services.execution_request import ExecutionRequest
+from starlette.concurrency import run_in_threadpool
 from utils import create_cors_response
 
 from core import executions, schema_lookup, security, storage, team_access
@@ -262,12 +263,16 @@ def Trigger(
 
 async def _trigger_route(request: Request, team: Optional[str] = None):
     req = await from_starlette(request, route_params={"team": team} if team else {})
-    entities = storage.query_table_rows(TABLE_SCHEMAS)
-    workers = storage.query_table_rows(TABLE_WORKERS_SCHEMAS)
-    out = Out()
-    response = to_starlette(Trigger(req, out, entities, workers))
-    storage.flush_table_output(TABLE_NAME, out)
-    return response
+
+    def _work():
+        entities = storage.query_table_rows(TABLE_SCHEMAS)
+        workers = storage.query_table_rows(TABLE_WORKERS_SCHEMAS)
+        out = Out()
+        response = to_starlette(Trigger(req, out, entities, workers))
+        storage.flush_table_output(TABLE_NAME, out)
+        return response
+
+    return await run_in_threadpool(_work)
 
 
 @router.api_route("/Trigger/{team}", methods=["POST", "OPTIONS"], name="Trigger")

@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from core.config import DEFAULT_TEAM, TABLE_TEAMS, TABLE_WORKERS_SCHEMAS
 from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
 from fastapi import APIRouter, Request
+from starlette.concurrency import run_in_threadpool
 from utils import as_bool, create_cors_response
 
 from core import security, storage, team_access
@@ -347,14 +348,22 @@ def worker_cleanup() -> None:
 @router.post("/workers/register", name="register_worker")
 async def register_worker_route(request: Request):
     req = await from_starlette(request)
-    return to_starlette(register_worker(req))
+
+    def _work():
+        return to_starlette(register_worker(req))
+
+    return await run_in_threadpool(_work)
 
 
 @router.api_route("/workers", methods=["GET", "OPTIONS"], name="list_workers")
 async def list_workers_route(request: Request):
     req = await from_starlette(request)
-    workers = storage.query_table_rows(TABLE_WORKERS_SCHEMAS)
-    return to_starlette(list_workers(req, workers))
+
+    def _work():
+        workers = storage.query_table_rows(TABLE_WORKERS_SCHEMAS)
+        return to_starlette(list_workers(req, workers))
+
+    return await run_in_threadpool(_work)
 
 
 @router.api_route(
@@ -362,7 +371,11 @@ async def list_workers_route(request: Request):
 )
 async def get_worker_processes_route(request: Request):
     req = await from_starlette(request)
-    return to_starlette(get_worker_processes(req))
+
+    def _work():
+        return to_starlette(get_worker_processes(req))
+
+    return await run_in_threadpool(_work)
 
 
 @router.api_route(
@@ -370,4 +383,8 @@ async def get_worker_processes_route(request: Request):
 )
 async def stop_worker_process_route(request: Request):
     req = await from_starlette(request)
-    return to_starlette(stop_worker_process(req))
+
+    def _work():
+        return to_starlette(stop_worker_process(req))
+
+    return await run_in_threadpool(_work)

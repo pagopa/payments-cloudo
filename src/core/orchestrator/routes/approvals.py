@@ -10,6 +10,7 @@ from core.http import HttpRequest, HttpResponse, Out, from_starlette, to_starlet
 from fastapi import APIRouter, Request
 from services import approval_decision as decision_steps
 from services import smart_routing_api
+from starlette.concurrency import run_in_threadpool
 from utils import create_cors_response
 
 from core import audit, executions, notify, security, storage
@@ -235,13 +236,17 @@ def reject(
 )
 async def approve_route(request: Request, partitionKey: str, execId: str):
     req = await from_starlette(request)
-    schemas = storage.query_table_rows(TABLE_SCHEMAS)
-    workers = storage.query_table_rows(TABLE_WORKERS_SCHEMAS)
-    today_logs = storage.query_table_rows(TABLE_NAME, partition_key=partitionKey)
-    out = Out()
-    response = to_starlette(approve(req, out, schemas, today_logs, workers))
-    storage.flush_table_output(TABLE_NAME, out)
-    return response
+
+    def _work():
+        schemas = storage.query_table_rows(TABLE_SCHEMAS)
+        workers = storage.query_table_rows(TABLE_WORKERS_SCHEMAS)
+        today_logs = storage.query_table_rows(TABLE_NAME, partition_key=partitionKey)
+        out = Out()
+        response = to_starlette(approve(req, out, schemas, today_logs, workers))
+        storage.flush_table_output(TABLE_NAME, out)
+        return response
+
+    return await run_in_threadpool(_work)
 
 
 @router.api_route(
@@ -251,9 +256,13 @@ async def approve_route(request: Request, partitionKey: str, execId: str):
 )
 async def reject_route(request: Request, partitionKey: str, execId: str):
     req = await from_starlette(request)
-    schemas = storage.query_table_rows(TABLE_SCHEMAS)
-    today_logs = storage.query_table_rows(TABLE_NAME, partition_key=partitionKey)
-    out = Out()
-    response = to_starlette(reject(req, out, schemas, today_logs))
-    storage.flush_table_output(TABLE_NAME, out)
-    return response
+
+    def _work():
+        schemas = storage.query_table_rows(TABLE_SCHEMAS)
+        today_logs = storage.query_table_rows(TABLE_NAME, partition_key=partitionKey)
+        out = Out()
+        response = to_starlette(reject(req, out, schemas, today_logs))
+        storage.flush_table_output(TABLE_NAME, out)
+        return response
+
+    return await run_in_threadpool(_work)

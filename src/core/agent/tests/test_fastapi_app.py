@@ -44,7 +44,10 @@ def test_healthz_endpoint():
     client = TestClient(app)
     res = client.get("/api/healthz")
     assert res.status_code == 200
-    assert res.json() == {"status": "ok", "service": "agent"}
+    body = res.json()
+    assert body["status"] == "ok"
+    assert body["service"] == "agent"
+    assert "time" in body
 
 
 def test_analyze_endpoint_rejects_invalid_json():

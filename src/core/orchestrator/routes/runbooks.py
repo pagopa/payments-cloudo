@@ -7,6 +7,7 @@ import os
 from core.config import GITHUB_BRANCH, GITHUB_PATH_PREFIX, GITHUB_REPO, GITHUB_TOKEN
 from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
 from fastapi import APIRouter, Request
+from starlette.concurrency import run_in_threadpool
 from utils import create_cors_response
 
 router = APIRouter()
@@ -226,10 +227,18 @@ def list_runbooks(req: HttpRequest) -> HttpResponse:
 )
 async def get_runbook_content_route(request: Request):
     req = await from_starlette(request)
-    return to_starlette(get_runbook_content(req))
+
+    def _work():
+        return to_starlette(get_runbook_content(req))
+
+    return await run_in_threadpool(_work)
 
 
 @router.api_route("/runbooks/list", methods=["GET", "OPTIONS"], name="list_runbooks")
 async def list_runbooks_route(request: Request):
     req = await from_starlette(request)
-    return to_starlette(list_runbooks(req))
+
+    def _work():
+        return to_starlette(list_runbooks(req))
+
+    return await run_in_threadpool(_work)

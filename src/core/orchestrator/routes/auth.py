@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from core.config import DEFAULT_TEAM, TABLE_USERS
 from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
 from fastapi import APIRouter, Request
+from starlette.concurrency import run_in_threadpool
 from utils import create_cors_response
 
 from core import audit, operators, security, storage, team_access
@@ -484,19 +485,31 @@ def auth_profile(req: HttpRequest) -> HttpResponse:
 @router.api_route("/auth/register", methods=["POST", "OPTIONS"], name="auth_register")
 async def auth_register_route(request: Request):
     req = await from_starlette(request)
-    return to_starlette(auth_register(req))
+
+    def _work():
+        return to_starlette(auth_register(req))
+
+    return await run_in_threadpool(_work)
 
 
 @router.api_route("/auth/login", methods=["POST", "OPTIONS"], name="auth_login")
 async def auth_login_route(request: Request):
     req = await from_starlette(request)
-    return to_starlette(auth_login(req))
+
+    def _work():
+        return to_starlette(auth_login(req))
+
+    return await run_in_threadpool(_work)
 
 
 @router.api_route("/auth/google", methods=["POST", "OPTIONS"], name="auth_google")
 async def auth_google_route(request: Request):
     req = await from_starlette(request)
-    return to_starlette(auth_google(req))
+
+    def _work():
+        return to_starlette(auth_google(req))
+
+    return await run_in_threadpool(_work)
 
 
 @router.api_route(
@@ -504,4 +517,8 @@ async def auth_google_route(request: Request):
 )
 async def auth_profile_route(request: Request):
     req = await from_starlette(request)
-    return to_starlette(auth_profile(req))
+
+    def _work():
+        return to_starlette(auth_profile(req))
+
+    return await run_in_threadpool(_work)

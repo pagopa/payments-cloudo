@@ -8,6 +8,7 @@ from typing import Any
 from core.config import TABLE_SCHEMAS
 from core.http import HttpRequest, HttpResponse, Out, from_starlette, to_starlette
 from fastapi import APIRouter, Request
+from starlette.concurrency import run_in_threadpool
 from utils import create_cors_response
 
 from core import audit, security, storage, team_access
@@ -328,8 +329,12 @@ def runbook_schemas(req: HttpRequest, entities: str, outputTable: Out) -> HttpRe
 )
 async def runbook_schemas_route(request: Request):
     req = await from_starlette(request)
-    entities = storage.query_table_rows(TABLE_SCHEMAS)
-    out = Out()
-    response = to_starlette(runbook_schemas(req, entities, out))
-    storage.flush_table_output(TABLE_SCHEMAS, out)
-    return response
+
+    def _work():
+        entities = storage.query_table_rows(TABLE_SCHEMAS)
+        out = Out()
+        response = to_starlette(runbook_schemas(req, entities, out))
+        storage.flush_table_output(TABLE_SCHEMAS, out)
+        return response
+
+    return await run_in_threadpool(_work)

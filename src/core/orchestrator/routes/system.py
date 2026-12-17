@@ -5,6 +5,7 @@ import os
 
 from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
 from fastapi import APIRouter, Request
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter()
 
@@ -46,10 +47,18 @@ def heartbeat(req: HttpRequest) -> HttpResponse:
 @router.api_route("/features", methods=["GET", "POST"], name="features")
 async def features_route(request: Request):
     req = await from_starlette(request)
-    return to_starlette(features(req))
+
+    def _work():
+        return to_starlette(features(req))
+
+    return await run_in_threadpool(_work)
 
 
 @router.api_route("/healthz", methods=["GET", "POST"], name="heartbeat")
 async def heartbeat_route(request: Request):
     req = await from_starlette(request)
-    return to_starlette(heartbeat(req))
+
+    def _work():
+        return to_starlette(heartbeat(req))
+
+    return await run_in_threadpool(_work)

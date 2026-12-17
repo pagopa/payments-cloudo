@@ -9,6 +9,7 @@ import uuid
 from core.config import TABLE_NAME, TABLE_WORKERS_SCHEMAS
 from core.http import HttpRequest, HttpResponse, Out, from_starlette, to_starlette
 from fastapi import APIRouter, Request
+from starlette.concurrency import run_in_threadpool
 
 from core import audit, executions, security, storage
 
@@ -258,8 +259,12 @@ def dev_test_run(req: HttpRequest, log_table: Out, workers: str) -> HttpResponse
 @router.api_route("/dev/testrun", methods=["GET", "POST"], name="dev_test_run")
 async def dev_test_run_route(request: Request):
     req = await from_starlette(request)
-    out = Out()
-    workers = storage.query_table_rows(TABLE_WORKERS_SCHEMAS)
-    response = to_starlette(dev_test_run(req, out, workers))
-    storage.flush_table_output(TABLE_NAME, out)
-    return response
+
+    def _work():
+        out = Out()
+        workers = storage.query_table_rows(TABLE_WORKERS_SCHEMAS)
+        response = to_starlette(dev_test_run(req, out, workers))
+        storage.flush_table_output(TABLE_NAME, out)
+        return response
+
+    return await run_in_threadpool(_work)

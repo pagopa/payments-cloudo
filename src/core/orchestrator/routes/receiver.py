@@ -8,6 +8,7 @@ from core.config import TABLE_NAME
 from core.http import HttpRequest, HttpResponse, Out, from_starlette, to_starlette
 from fastapi import APIRouter, Request
 from services import status_update
+from starlette.concurrency import run_in_threadpool
 
 from core import storage
 
@@ -80,7 +81,11 @@ def ReceiverHttp(req: HttpRequest, log_table: Out) -> HttpResponse:
 @router.post("/receiver", name="ReceiverHttp")
 async def receiver_http_route(request: Request):
     req = await from_starlette(request)
-    out = Out()
-    response = to_starlette(ReceiverHttp(req, out))
-    storage.flush_table_output(TABLE_NAME, out)
-    return response
+
+    def _work():
+        out = Out()
+        response = to_starlette(ReceiverHttp(req, out))
+        storage.flush_table_output(TABLE_NAME, out)
+        return response
+
+    return await run_in_threadpool(_work)

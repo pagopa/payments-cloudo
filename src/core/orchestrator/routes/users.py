@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from core.config import DEFAULT_TEAM, TABLE_USERS
 from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
 from fastapi import APIRouter, Request
+from starlette.concurrency import run_in_threadpool
 from utils import create_cors_response
 
 from core import audit, operators, security, storage, team_access
@@ -220,4 +221,8 @@ def users_management(req: HttpRequest) -> HttpResponse:
 )
 async def users_management_route(request: Request):
     req = await from_starlette(request)
-    return to_starlette(users_management(req))
+
+    def _work():
+        return to_starlette(users_management(req))
+
+    return await run_in_threadpool(_work)

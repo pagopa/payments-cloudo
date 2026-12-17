@@ -8,6 +8,7 @@ from typing import Any
 from core.config import DEFAULT_TEAM, STORAGE_CONNECTION, TABLE_AI_ANALYSIS, TABLE_NAME
 from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
 from fastapi import APIRouter, Request
+from starlette.concurrency import run_in_threadpool
 from utils import create_cors_response
 
 from core import executions, log_blobs, security, storage, team_access
@@ -391,12 +392,16 @@ def logs_query(req: HttpRequest) -> HttpResponse:
 )
 async def get_log_route(request: Request, partitionKey: str, execId: str):
     req = await from_starlette(request)
-    log_entity = storage.query_table_rows(
-        "RunbookLogs",
-        partition_key=partitionKey,
-        query_filter=f"ExecId eq '{execId}'",
-    )
-    return to_starlette(get_log(req, log_entity))
+
+    def _work():
+        log_entity = storage.query_table_rows(
+            "RunbookLogs",
+            partition_key=partitionKey,
+            query_filter=f"ExecId eq '{execId}'",
+        )
+        return to_starlette(get_log(req, log_entity))
+
+    return await run_in_threadpool(_work)
 
 
 @router.api_route(
@@ -404,10 +409,18 @@ async def get_log_route(request: Request, partitionKey: str, execId: str):
 )
 async def get_ai_analysis_route(request: Request):
     req = await from_starlette(request)
-    return to_starlette(get_ai_analysis(req))
+
+    def _work():
+        return to_starlette(get_ai_analysis(req))
+
+    return await run_in_threadpool(_work)
 
 
 @router.api_route("/logs/query", methods=["GET", "OPTIONS"], name="logs_query")
 async def logs_query_route(request: Request):
     req = await from_starlette(request)
-    return to_starlette(logs_query(req))
+
+    def _work():
+        return to_starlette(logs_query(req))
+
+    return await run_in_threadpool(_work)

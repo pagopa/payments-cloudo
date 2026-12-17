@@ -423,7 +423,7 @@ def test_approve_enqueue_failure_reports_error_in_200(env):
     res, out = approve()
 
     assert res.status_code == 200
-    assert body_of(res)["response"] == {"error": "queue full"}
+    assert body_of(res)["response"] == {"error": "Internal server error"}
     assert out.entities()[0]["Status"] == "error"
 
 
@@ -451,17 +451,17 @@ def test_approve_unexpected_error_logs_and_notifies(env):
     res, out = approve()
 
     assert res.status_code == 500
-    assert body_of(res) == {"error": "boom"}
+    assert body_of(res) == {"error": "Internal server error"}
     (log,) = out.entities()
     assert log["Status"] == "error"
-    assert log["Log"] == "Approve failed: boom"
+    assert log["Log"] == "Approve failed: Internal server error"
     assert log["ApprovalDecisionBy"] == "alice"
     assert log["MonitorCondition"] is None
     assert log["Initiator"] is None
     args = env.notify_decision.call_args
     assert args.args == (EXEC_ID, "schema-1", f"approved {EXEC_ID} by alice", "alice")
     assert args.kwargs == {
-        "extra": "*Error:* boom",
+        "extra": "*Error:* Internal server error",
         "routing_info": {"team": "default", "slack_channel": "#c"},
         "team": "default",
         "partition_key": log["PartitionKey"],

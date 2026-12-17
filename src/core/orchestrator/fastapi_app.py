@@ -162,6 +162,28 @@ def _run_scheduler_timers() -> None:
         _wait_until_next_minute()
 
 
+_LEADER_LOCK_FILE = None
+
+
+def _acquire_background_leadership() -> bool:
+    """With several uvicorn workers only one must run the scheduler and queue
+    poller, or schedules fire N times. The flock is released on process exit."""
+    global _LEADER_LOCK_FILE
+    try:
+        import fcntl
+
+        lock = open(
+            os.getenv("CLOUDO_LEADER_LOCK", "/tmp/cloudo-orchestrator.lock"), "w"
+        )
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except ImportError:  # no fcntl (Windows): single process only
+        return True
+    except OSError:
+        return False
+    _LEADER_LOCK_FILE = lock  # keep the fd open for the process lifetime
+    return True
+
+
 def _start_background_workers() -> None:
     _STOP_EVENT.clear()
     for target, name in (
@@ -199,11 +221,14 @@ BANNER = r"""
 async def lifespan(app: FastAPI):
     _configure_runtime_logging()
     print(BANNER.replace("\\033", "\033"))
-    _start_background_workers()
+    leader = _acquire_background_leadership()
+    if leader:
+        _start_background_workers()
     try:
         yield
     finally:
-        _stop_background_workers()
+        if leader:
+            _stop_background_workers()
 
 
 app = FastAPI(

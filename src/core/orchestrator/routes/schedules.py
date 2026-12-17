@@ -11,6 +11,7 @@ from azure.core.exceptions import ResourceModifiedError, ResourceNotFoundError
 from core.config import DEFAULT_TEAM, TABLE_NAME, TABLE_SCHEDULES, TABLE_WORKERS_SCHEMAS
 from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
 from fastapi import APIRouter, Request
+from starlette.concurrency import run_in_threadpool
 from utils import as_bool, create_cors_response
 
 from core import audit, executions, security, storage, team_access
@@ -529,7 +530,11 @@ def scheduler_engine() -> None:
 )
 async def schedules_run_now_route(request: Request):
     req = await from_starlette(request)
-    return to_starlette(schedules_run_now(req))
+
+    def _work():
+        return to_starlette(schedules_run_now(req))
+
+    return await run_in_threadpool(_work)
 
 
 @router.api_route(
@@ -539,4 +544,8 @@ async def schedules_run_now_route(request: Request):
 )
 async def schedules_management_route(request: Request):
     req = await from_starlette(request)
-    return to_starlette(schedules_management(req))
+
+    def _work():
+        return to_starlette(schedules_management(req))
+
+    return await run_in_threadpool(_work)
