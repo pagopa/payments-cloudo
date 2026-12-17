@@ -557,8 +557,8 @@ export default function SchedulesPage() {
                                   }`}
                                   title={
                                     s.enabled
-                                      ? "Enable Schedule"
-                                      : "Disable Schedule"
+                                      ? "Disable Schedule"
+                                      : "Enable Schedule"
                                   }
                                 >
                                   {togglingId === s.id ? (
