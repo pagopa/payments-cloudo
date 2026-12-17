@@ -209,6 +209,9 @@ zsdoc/data
 /tests/_output/*
 !/tests/_output/.gitkeep
 
+# perf
+**/perf/**/*.html
+
 # Azurite
 __blobstorage__
 __queuestorage__

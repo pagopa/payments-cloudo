@@ -25,7 +25,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/home/site/wwwroot \
     API_PREFIX=/api \
-    WEB_CONCURRENCY=2 \
     PATH="/opt/venv/bin:$PATH"
 
 # Install tzdata to ensure proper zoneinfo behavior
