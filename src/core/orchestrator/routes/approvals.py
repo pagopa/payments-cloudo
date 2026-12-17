@@ -111,7 +111,8 @@ def approve(
             },
         )
 
-    except Exception as e:
+    except Exception:
+        logging.exception("Approve failed for exec_id=%s", exec_id)
         err_log = executions.build_log_entry(
             status="error",
             partition_key=partition_key,
@@ -124,7 +125,7 @@ def approve(
             run_args=schema.run_args,
             worker=schema.worker,
             group=schema.group,
-            log_msg=f"Approve failed: {str(e)}",
+            log_msg="Approve failed: Internal server error",
             oncall=schema.oncall,
             monitor_condition=None,
             severity=None,
@@ -137,12 +138,12 @@ def approve(
             pending.schema_id,
             f"approved {exec_id} by {approver}",
             approver,
-            extra=f"*Error:* {str(e)}",
+            extra="*Error:* Internal server error",
             routing_info=pending.routing_info,
             team=pending.resource_team,
             partition_key=partition_key,
         )
-        return decision_steps.json_response({"error": str(e)}, 500)
+        return decision_steps.json_response({"error": "Internal server error"}, 500)
 
 
 def reject(

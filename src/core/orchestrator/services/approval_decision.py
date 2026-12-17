@@ -213,9 +213,9 @@ def enqueue_approved_run(
             "queue": target_queue,
             "payload": queue_payload,
         }
-    except Exception as e:
-        logging.error(f"{pending.log_prefix} ❌ Queue send failed: {e}")
-        return 500, {"error": str(e)}
+    except Exception:
+        logging.exception(f"{pending.log_prefix} ❌ Queue send failed")
+        return 500, {"error": "Internal server error"}
 
 
 def route_decision(
