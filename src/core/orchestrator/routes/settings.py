@@ -9,7 +9,7 @@ from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 from utils import as_bool, create_cors_response
 
-from core import audit, security, storage, team_access
+from core import audit, maintenance, security, storage, team_access
 
 router = APIRouter()
 
@@ -196,6 +196,7 @@ def settings_management(req: HttpRequest) -> HttpResponse:
                 }
                 table_client.upsert_entity(entity=entity)
 
+            maintenance.invalidate()
             try:
                 import smart_routing
 

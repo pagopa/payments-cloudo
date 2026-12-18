@@ -14,7 +14,7 @@ from services import smart_routing_api
 from starlette.concurrency import run_in_threadpool
 from utils import create_cors_response
 
-from core import audit, executions, notify, security, storage
+from core import audit, executions, maintenance, notify, security, storage
 
 router = APIRouter()
 
@@ -51,6 +51,11 @@ def approve(
     error_res = decision_steps.team_forbidden(session, pending.resource_team)
     if error_res:
         return error_res
+
+    if maintenance.is_active():
+        return decision_steps.json_response(
+            {"error": "Maintenance mode is active: approve again once it ends"}, 503
+        )
 
     error_res = decision_steps.claim_decision(exec_id)
     if error_res:

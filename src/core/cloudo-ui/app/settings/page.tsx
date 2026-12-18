@@ -41,6 +41,7 @@ export default function SettingsPage() {
     NOTIFICATION_SLACK_WEBHOOK: "",
     NOTIFICATION_TEAMS_WEBHOOK: "",
     SYSTEM_MAINTENANCE_MODE: "false",
+    SYSTEM_MAINTENANCE_MESSAGE: "",
     AUDIT_ENABLED: "true",
   });
   const [loading, setLoading] = useState(true);
@@ -290,7 +291,7 @@ export default function SettingsPage() {
                       Maintenance Mode
                     </p>
                     <p className="text-[11px] text-cloudo-muted uppercase font-bold opacity-70">
-                      Lock all executions
+                      Route all runbooks instead of executing them
                     </p>
                   </div>
                   <div
@@ -305,6 +306,19 @@ export default function SettingsPage() {
                     )}
                   </div>
                 </div>
+                <input
+                  type="text"
+                  className="input h-11 w-full text-[11px]"
+                  placeholder="Banner message (optional)"
+                  disabled={user?.role !== "ADMIN"}
+                  value={settings.SYSTEM_MAINTENANCE_MESSAGE || ""}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      SYSTEM_MAINTENANCE_MESSAGE: e.target.value,
+                    })
+                  }
+                />
               </div>
             </div>
 

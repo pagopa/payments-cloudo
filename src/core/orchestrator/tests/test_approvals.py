@@ -588,3 +588,15 @@ def test_reject_loses_the_claim_race_without_writing(env):
 
     assert res.status_code == 409
     assert out.values == []
+
+
+def test_approve_is_refused_during_maintenance(env, monkeypatch):
+    from core import maintenance
+
+    monkeypatch.setattr(maintenance, "is_active", lambda: True)
+
+    res, out = approve()
+
+    assert res.status_code == 503
+    env.claim.assert_not_called()
+    env.enqueue.assert_not_called()
