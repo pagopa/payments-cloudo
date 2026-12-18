@@ -3,6 +3,7 @@
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { Sidebar } from "./components/Sidebar";
+import { MaintenanceBanner } from "./components/MaintenanceBanner";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -111,11 +112,14 @@ export default function RootLayout({
           {!isPublicPage && isAuthenticated && (
             <Sidebar theme={theme} toggleTheme={toggleTheme} />
           )}
-          <main
-            className={`flex-1 overflow-y-auto bg-cloudo-dark transition-colors duration-300`}
-          >
-            {children}
-          </main>
+          <div className="flex-1 flex flex-col min-w-0">
+            {!isPublicPage && isAuthenticated && <MaintenanceBanner />}
+            <main
+              className={`flex-1 overflow-y-auto bg-cloudo-dark transition-colors duration-300`}
+            >
+              {children}
+            </main>
+          </div>
         </div>
       </body>
     </html>

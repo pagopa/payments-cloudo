@@ -699,3 +699,28 @@ def test_routed_alarm_tolerates_missing_notification_queue(env):
     res, _ = call(rows=[schema_row(Id="other")])
 
     assert res.status_code == 200
+
+
+def test_maintenance_mode_routes_instead_of_dispatching(env, monkeypatch):
+    from core import maintenance
+
+    monkeypatch.setattr(maintenance, "is_active", lambda: True)
+
+    res, out = call()
+
+    assert res.status_code == 200
+    body = body_of(res)
+    assert body["maintenance"] is True and "ROUTED" in body["routed"]
+    env.enqueue.assert_not_called()
+    assert json.loads(env.queue.send_message.call_args.args[0])["status"] == "routed"
+
+
+def test_maintenance_mode_also_routes_approval_runbooks(env, monkeypatch):
+    from core import maintenance
+
+    monkeypatch.setattr(maintenance, "is_active", lambda: True)
+
+    res, out = call(rows=[schema_row(require_approval=True)])
+
+    assert body_of(res)["maintenance"] is True
+    assert out.values == []

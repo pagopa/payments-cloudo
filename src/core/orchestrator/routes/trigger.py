@@ -21,7 +21,14 @@ from services.execution_request import ExecutionRequest
 from starlette.concurrency import run_in_threadpool
 from utils import create_cors_response
 
-from core import executions, schema_lookup, security, storage, team_access
+from core import (
+    executions,
+    maintenance,
+    schema_lookup,
+    security,
+    storage,
+    team_access,
+)
 
 router = APIRouter()
 
@@ -153,6 +160,44 @@ def _route_disabled_runbook(
     )
 
 
+def _route_maintenance(
+    q_client, execution: ExecutionRequest, schema: Schema
+) -> HttpResponse:
+    """Maintenance mode: nothing is executed, every run is ROUTED instead."""
+    _post_routed_status(
+        q_client,
+        execution,
+        {
+            "requestedAt": execution.requested_at,
+            "id": schema.id,
+            "name": schema.name or execution.resource_name or "",
+            "exec_id": execution.exec_id,
+            "runbook": schema.runbook or "alarm routed",
+            "run_args": schema.run_args,
+            "worker": schema.worker,
+            "group": schema.group,
+            "oncall": schema.oncall,
+            "initiator": execution.initiator,
+            "monitor_condition": execution.monitor_condition or "",
+            "severity": execution.severity or "",
+            "resource_info": execution.resource_info,
+            "routing_info": execution.routing_info,
+        },
+        log_msg=f"MAINTENANCE MODE -> ROUTED ({schema.id})",
+    )
+    return _json_response(
+        {
+            "routed": (
+                "Maintenance mode is active.\n "
+                f"(Runbook {schema.id} has not been executed; this execution has been ROUTED)"
+            ),
+            "maintenance": True,
+            "exec_id": execution.exec_id,
+        },
+        status_code=200,
+    )
+
+
 def _execution_error(
     execution: ExecutionRequest,
     schema: Schema,
@@ -246,6 +291,8 @@ def Trigger(
         monitor_condition=execution.monitor_condition,
         severity=execution.severity,
     )
+    if maintenance.is_active():
+        return _route_maintenance(q_client, execution, schema)
     if not schema.enabled:
         return _route_disabled_runbook(q_client, execution, schema)
 

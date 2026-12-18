@@ -8,13 +8,20 @@ from typing import Any, Optional
 
 from azure.core import MatchConditions
 from azure.core.exceptions import ResourceModifiedError, ResourceNotFoundError
-from core.config import DEFAULT_TEAM, TABLE_NAME, TABLE_SCHEDULES, TABLE_WORKERS_SCHEMAS
+from core.config import (
+    DEFAULT_TEAM,
+    NOTIFICATION_QUEUE_NAME,
+    STORAGE_CONNECTION,
+    TABLE_NAME,
+    TABLE_SCHEDULES,
+    TABLE_WORKERS_SCHEMAS,
+)
 from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
 from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 from utils import as_bool, create_cors_response
 
-from core import audit, executions, security, storage, team_access
+from core import audit, executions, maintenance, security, storage, team_access
 
 router = APIRouter()
 
@@ -62,6 +69,40 @@ def _load_worker_pool_to_queue(workers_table) -> dict[tuple[str, str], str]:
     return worker_pool_to_queue
 
 
+def _route_scheduled_run(
+    schedule: dict[str, Any],
+    exec_id: str,
+    requested_at: str,
+    initiator: Optional[str],
+) -> None:
+    """Maintenance mode: report the scheduled run as ROUTED instead of enqueueing it."""
+    payload = {
+        "requestedAt": requested_at,
+        "id": schedule.get("RowKey"),
+        "name": schedule.get("name"),
+        "exec_id": exec_id,
+        "runbook": schedule.get("runbook"),
+        "run_args": schedule.get("run_args"),
+        "worker": schedule.get("worker_pool"),
+        "oncall": as_bool(schedule.get("oncall"), default=True),
+        "initiator": initiator,
+        "severity": schedule.get("severity") or "",
+        "team": team_access.entity_team(schedule),
+    }
+    try:
+        storage.get_queue_client(
+            NOTIFICATION_QUEUE_NAME, conn_env=STORAGE_CONNECTION
+        ).send_message(
+            executions.post_status(
+                payload,
+                status="routed",
+                log_message=f"MAINTENANCE MODE -> ROUTED (schedule {schedule.get('RowKey')})",
+            )
+        )
+    except Exception as e:
+        logging.error(f"[Scheduler] Failed to post routed status: {e}")
+
+
 def _dispatch_schedule_run(
     table_client,
     log_table_client,
@@ -86,6 +127,10 @@ def _dispatch_schedule_run(
 
     requested_at = format_requested_at()
     partition_key = today_partition_key()
+
+    if maintenance.is_active():
+        _route_scheduled_run(schedule, exec_id, requested_at, initiator)
+        return exec_id
 
     queue_payload = {
         "runbook": schedule.get("runbook"),
