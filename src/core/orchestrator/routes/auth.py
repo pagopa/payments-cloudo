@@ -1,5 +1,6 @@
 """Authentication endpoints: local/Google login, registration and profile."""
 
+import hmac
 import json
 import logging
 from datetime import datetime, timedelta, timezone
@@ -129,7 +130,9 @@ def auth_login(req: HttpRequest) -> HttpResponse:
                     logging.error(f"Bcrypt check failed: {e}")
             else:
                 # Fallback for plain text (for migration period)
-                if db_password == password:
+                if hmac.compare_digest(
+                    db_password.encode("utf-8"), password.encode("utf-8")
+                ):
                     is_valid = True
                     # Optional: auto-migrate to hash here if we have the plain password
                     try:

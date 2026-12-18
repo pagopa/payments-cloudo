@@ -525,3 +525,45 @@ def test_reject_without_smart_routing_still_notifies_decision(env, monkeypatch):
     assert res.status_code == 200
     env.notify_decision.assert_called_once()
     env.route_alert.assert_not_called()
+
+
+# =========================
+# Route helpers
+# =========================
+
+
+def test_decision_logs_include_today_when_link_partition_is_older(monkeypatch):
+    monkeypatch.setattr(approvals.utils, "today_partition_key", lambda: "20250102")
+    rows = {
+        "20250101": [{"ExecId": EXEC_ID, "Status": "pending"}],
+        "20250102": [{"ExecId": EXEC_ID, "Status": "accepted"}],
+    }
+    monkeypatch.setattr(
+        storage,
+        "query_table_rows",
+        lambda table, partition_key=None, query_filter=None: json.dumps(
+            rows[partition_key]
+        ),
+    )
+
+    merged = json.loads(approvals._decision_logs("20250101"))
+
+    assert [r["Status"] for r in merged] == ["pending", "accepted"]
+    # the late second decision is now seen as already decided
+    assert (
+        approvals.decision_steps.already_decided(
+            json.dumps(merged), EXEC_ID
+        ).status_code
+        == 409
+    )
+
+
+def test_unauthenticated_helper_skips_options_and_rejects_anonymous(env):
+    assert approvals._unauthenticated(make_request(method="OPTIONS")) is None
+
+    denied = HttpResponse("nope", status_code=401)
+    env.auth.return_value = (None, denied)
+    assert approvals._unauthenticated(make_request()) is denied
+
+    env.auth.return_value = (dict(OPERATOR), None)
+    assert approvals._unauthenticated(make_request()) is None

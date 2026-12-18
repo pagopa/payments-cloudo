@@ -453,7 +453,7 @@ async def get_log_route(request: Request, partitionKey: str, execId: str):
         log_entity = storage.query_table_rows(
             "RunbookLogs",
             partition_key=partitionKey,
-            query_filter=f"ExecId eq '{execId}'",
+            query_filter=f"ExecId eq '{storage.odata_quote(execId)}'",
         )
         return to_starlette(get_log(req, log_entity))
 

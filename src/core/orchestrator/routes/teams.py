@@ -132,7 +132,7 @@ def teams_management(req: HttpRequest) -> HttpResponse:
         try:
             for table_name in (TABLE_USERS, TABLE_SCHEMAS, TABLE_SCHEDULES):
                 rows = storage.get_table_client(table_name).query_entities(
-                    query_filter=f"team eq '{team_id}'"
+                    query_filter="team eq @team", parameters={"team": team_id}
                 )
                 if next(iter(rows), None):
                     return HttpResponse(

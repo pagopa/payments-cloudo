@@ -62,7 +62,7 @@ def _ui_execution_url(execution: ExecutionRequest) -> str:
 
 
 def _signed_decision_links(
-    execution: ExecutionRequest, schema: Schema, func_key: str, expires_at: str
+    execution: ExecutionRequest, schema: Schema, expires_at: str
 ) -> tuple[str, str]:
     """Approve/reject URLs carrying the signed execution context."""
     payload = {
@@ -72,7 +72,6 @@ def _signed_decision_links(
         "initiator": execution.initiator,
         "resource_info": execution.resource_info or {},
         "routing_info": execution.routing_info or {},
-        "code": func_key or "",
         "monitorCondition": execution.monitor_condition,
         "severity": execution.severity,
         "team": schema.team,
@@ -86,7 +85,7 @@ def _signed_decision_links(
 
     base = _orchestrator_base_url()
     path = f"{base}/api/approvals/{execution.partition_key}/{execution.exec_id}"
-    query = f"p={payload_b64}&s={sig}&code={func_key}"
+    query = f"p={payload_b64}&s={sig}"
     return f"{path}/approve?{query}", f"{path}/reject?{query}"
 
 
@@ -302,11 +301,7 @@ def request_approval(
         .isoformat()
         .replace(" ", "")
     )
-    # function key to pass along (from header or query)
-    func_key = req.headers.get("x-functions-key") or req.params.get("code") or ""
-    approve_url, reject_url = _signed_decision_links(
-        execution, schema, func_key, expires_at
-    )
+    approve_url, reject_url = _signed_decision_links(execution, schema, expires_at)
     pending_log_payload = {
         "message": "Awaiting approval",
         "approve": approve_url,

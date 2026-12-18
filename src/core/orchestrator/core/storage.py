@@ -113,6 +113,11 @@ def rows_from_binding(rows: Union[str, list[dict], None]) -> Optional[list[dict]
     return parsed if isinstance(parsed, list) else None
 
 
+def odata_quote(value: object) -> str:
+    """Escape a value for use inside a single-quoted OData string literal."""
+    return str(value if value is not None else "").replace("'", "''")
+
+
 def query_table_rows(
     table_name: str,
     partition_key: Optional[str] = None,
@@ -123,7 +128,7 @@ def query_table_rows(
     table = get_table_client(table_name)
     filter_parts = []
     if partition_key is not None:
-        filter_parts.append(f"PartitionKey eq '{partition_key}'")
+        filter_parts.append(f"PartitionKey eq '{odata_quote(partition_key)}'")
     if query_filter:
         filter_parts.append(query_filter)
     combined_filter = (
