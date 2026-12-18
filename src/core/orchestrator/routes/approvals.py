@@ -36,7 +36,7 @@ def approve(
 
     smart_routing = smart_routing_api.load()
     exec_id = decision_steps.route_exec_id(req)
-    approver, session = decision_steps.resolve_approver(req)
+    approver = session.get("username")
 
     pending, error_res = decision_steps.verify_link(req, exec_id)
     if error_res:
@@ -161,7 +161,7 @@ def reject(
 
     smart_routing = smart_routing_api.load()
     exec_id = decision_steps.route_exec_id(req)
-    approver, session = decision_steps.resolve_approver(req)
+    approver = session.get("username")
 
     pending, error_res = decision_steps.verify_link(req, exec_id)
     if error_res:

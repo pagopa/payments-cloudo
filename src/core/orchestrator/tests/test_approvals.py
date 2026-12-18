@@ -93,7 +93,6 @@ class RecordingOut(Out):
 
 @pytest.fixture
 def env(monkeypatch):
-    monkeypatch.delenv("LOCAL_DEV", raising=False)
     mocks = SimpleNamespace(
         auth=MagicMock(return_value=(dict(OPERATOR), None)),
         enqueue=MagicMock(),
@@ -306,10 +305,8 @@ def test_operator_can_decide_default_team_resources(env, call):
 
 
 @ENDPOINTS
-def test_local_dev_prefers_session_user_over_headers(env, call, monkeypatch):
-    monkeypatch.setenv("LOCAL_DEV", "true")
-
-    call(make_request(headers={"x-cloudo-user": "header-user"}))
+def test_approver_is_the_session_user_not_the_request_headers(env, call):
+    call(make_request(headers={"x-cloudo-user": "header-user", "X-Approver": "x"}))
 
     assert env.log_audit.call_args.kwargs["user"] == "alice"
 

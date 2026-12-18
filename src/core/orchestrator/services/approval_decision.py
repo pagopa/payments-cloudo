@@ -2,7 +2,6 @@
 
 import json
 import logging
-import os
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -71,31 +70,6 @@ def viewer_forbidden(verb: str) -> HttpResponse:
 def route_exec_id(req: HttpRequest) -> str:
     route_params = getattr(req, "route_params", {}) or {}
     return (route_params.get("execId") or "").strip()
-
-
-def resolve_approver(req: HttpRequest) -> tuple[str, Optional[dict]]:
-    """Who is deciding, and the session the team check must use."""
-    if os.getenv("LOCAL_DEV", "false").lower() != "true":
-        session, error_res = security.get_authenticated_user(req)
-        if error_res:
-            # Fallback for Slack/Email links
-            approver = (
-                req.headers.get("x-cloudo-user")
-                or req.headers.get("X-Approver")
-                or "anonymous-link"
-            )
-        else:
-            approver = session.get("username")
-        return approver, session
-    # Trust headers in LOCAL_DEV
-    approver = (
-        req.headers.get("x-cloudo-user") or req.headers.get("X-Approver") or "unknown"
-    )
-    # Try to get session if available anyway
-    session, _ = security.get_authenticated_user(req)
-    if session:
-        approver = session.get("username")
-    return approver, session
 
 
 def verify_link(
