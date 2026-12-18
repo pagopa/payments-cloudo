@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.0.0](https://github.com/pagopa/payments-cloudo/compare/ui-v0.22.0...ui-v1.0.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* migrate orchestrator, worker and agent from Azure Functions to plain FastAPI containers on App Service ([#148](https://github.com/pagopa/payments-cloudo/issues/148))
+
+### 🚀 Features
+
+* [PAYMCLOUD-1625] Implement maintenance mode that routes runbooks instead of executing them ([#159](https://github.com/pagopa/payments-cloudo/issues/159)) ([ffeafdb](https://github.com/pagopa/payments-cloudo/commit/ffeafdb77d65a8c5c11d4da7572bf6432c7b3de2))
+* [PAYMCLOUD-1628] add admin Backoffice console and widen UI page layouts ([#161](https://github.com/pagopa/payments-cloudo/issues/161)) ([b124412](https://github.com/pagopa/payments-cloudo/commit/b124412bca9833e47ebff79f05c4dc94026a556a))
+* add filters and sortable columns to the schedules page ([#163](https://github.com/pagopa/payments-cloudo/issues/163)) ([912309f](https://github.com/pagopa/payments-cloudo/commit/912309fe268237f47af05e3b9c14c3b1d3dff8ce))
+* redesign analytics page and fetch all log entries ([#160](https://github.com/pagopa/payments-cloudo/issues/160)) ([5ddfc4c](https://github.com/pagopa/payments-cloudo/commit/5ddfc4c67a784c353cfe2d15974e1639a0c9f732))
+* run dev test scripts from a GitHub repo branch in Studio ([#145](https://github.com/pagopa/payments-cloudo/issues/145)) ([afbb69c](https://github.com/pagopa/payments-cloudo/commit/afbb69c637603136d8d9b55a03acbd1f653ccc8d))
+
+
+### 🐛 Fixes
+
+* correct inverted schedule toggle button tooltip ([#152](https://github.com/pagopa/payments-cloudo/issues/152)) ([94246a3](https://github.com/pagopa/payments-cloudo/commit/94246a35ab9fe860aa0a4ed238d7f6b90fce6933))
+* harden orchestrator auth, endpoints and input handling ([#158](https://github.com/pagopa/payments-cloudo/issues/158)) ([30d5055](https://github.com/pagopa/payments-cloudo/commit/30d50551bdd1cb063ccef763d3a05e7441733d1f))
+
+
+### 🧰 Refactoring
+
+* migrate orchestrator, worker and agent from Azure Functions to plain FastAPI containers on App Service ([#148](https://github.com/pagopa/payments-cloudo/issues/148)) ([f7117e6](https://github.com/pagopa/payments-cloudo/commit/f7117e6bd11229742d5aba0c9cd326bfc8ee2c5f))
+
 ## [0.22.0](https://github.com/pagopa/payments-cloudo/compare/ui-v0.21.2...ui-v0.22.0) (2026-11-18)
 
 
