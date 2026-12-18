@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/pagopa/payments-cloudo/compare/worker-v1.0.0...worker-v1.0.1) (2026-12-18)
+
+
+### 🐛 Fixes
+
+* add wget to worker Docker image ([#166](https://github.com/pagopa/payments-cloudo/issues/166)) ([275221b](https://github.com/pagopa/payments-cloudo/commit/275221b4cae3c180ea4b3f06a6d1b044cf054467))
+
 ## [1.0.0](https://github.com/pagopa/payments-cloudo/compare/worker-v0.27.0...worker-v1.0.0) (2026-12-18)
 
 

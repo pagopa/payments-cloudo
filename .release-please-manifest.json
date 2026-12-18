@@ -1,6 +1,6 @@
 {
   "src/core/orchestrator": "1.0.0",
-  "src/core/worker": "1.0.0",
+  "src/core/worker": "1.0.1",
   "src/core/cloudo-ui": "1.0.0",
   "src/core/agent": "1.0.0"
 }
