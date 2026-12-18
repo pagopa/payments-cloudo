@@ -109,7 +109,17 @@ def _enqueue_run(
         return 202, {"status": "accepted", "queue": target_queue}
     except Exception as e:
         logging.error(f"{execution.log_prefix} ❌ Queue send failed: {e}")
-        return 500, {"error": str(e)}
+        return 500, {"error": "Failed to enqueue the run"}
+
+
+def _jsm_priority(severity: Any) -> str:
+    """Map 'Sev0'..'Sev4' to P1..P5; anything unparseable falls back to P5."""
+    raw = str(severity or "").strip().lower().replace("sev", "")
+    try:
+        level = int(raw) if raw else 4
+    except ValueError:
+        level = 4
+    return f"P{min(max(level, 0), 4) + 1}"
 
 
 def _decision_teams(decision: Any) -> str:
@@ -209,7 +219,7 @@ def _failure_notification_payload(
         },
         "jsm": {
             "message": f"[{schema.id}] [{severity}] {schema.name}",
-            "priority": f"P{int(str(severity).strip().lower().replace('sev', '') or '4') + 1}",
+            "priority": _jsm_priority(severity),
             "alias": schema.id,
             "monitor_condition": execution.monitor_condition or "",
             "details": {
@@ -314,7 +324,7 @@ def dispatch_to_worker(
         run_args=schema.run_args,
         worker=schema.worker,
         group=schema.group,
-        log_msg=api_body,
+        log_msg=json.dumps(api_body, ensure_ascii=False),
         oncall=schema.oncall,
         initiator=execution.initiator,
         monitor_condition=execution.monitor_condition,

@@ -86,6 +86,9 @@ def download_log_from_blob_ref(log_value: Optional[str]) -> Optional[str]:
     if not parsed:
         return None
     container, blob_name = parsed
+    if container != LOGS_BLOB_CONTAINER:
+        logging.warning("Refusing to read log blob outside the logs container")
+        return None
     service = storage.get_blob_service(STORAGE_CONN)
     blob = service.get_blob_client(container=container, blob=blob_name)
     content = blob.download_blob().readall()

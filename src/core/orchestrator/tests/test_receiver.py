@@ -563,7 +563,7 @@ def make_http_request(body: bytes) -> HttpRequest:
     return HttpRequest(
         method="POST",
         url="https://x/api/receiver",
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "x-cloudo-key": "test-cloudo-key"},
         body=body,
     )
 

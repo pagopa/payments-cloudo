@@ -418,7 +418,10 @@ def test_receiver_http_unexpected_error_returns_500(monkeypatch):
         status_update, "process", MagicMock(side_effect=RuntimeError("x"))
     )
     req = HttpRequest(
-        "POST", "https://x/api/receiver", body=json.dumps({"a": 1}).encode()
+        "POST",
+        "https://x/api/receiver",
+        headers={"x-cloudo-key": "test-cloudo-key"},
+        body=json.dumps({"a": 1}).encode(),
     )
 
     res = receiver.ReceiverHttp(req, RecordingOut())

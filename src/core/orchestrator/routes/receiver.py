@@ -1,8 +1,10 @@
 """Execution status receiver (notification queue trigger + HTTP fast path)."""
 
 import base64
+import hmac
 import json
 import logging
+import os
 
 from core.config import TABLE_NAME
 from core.http import HttpRequest, HttpResponse, Out, from_starlette, to_starlette
@@ -43,8 +45,23 @@ def Receiver(raw_payload: str, log_table: Out) -> None:
         logging.error(f"[Receiver] Failed to process queue message: {e}")
 
 
+def _authorized(req: HttpRequest) -> bool:
+    """Workers authenticate with the shared CLOUDO_SECRET_KEY (x-cloudo-key)."""
+    expected = os.environ.get("CLOUDO_SECRET_KEY") or ""
+    provided = req.headers.get("x-cloudo-key") or ""
+    return bool(expected) and hmac.compare_digest(
+        provided.encode("utf-8"), expected.encode("utf-8")
+    )
+
+
 def ReceiverHttp(req: HttpRequest, log_table: Out) -> HttpResponse:
     """HTTP endpoint for direct status calls from workers (faster than queue)."""
+    if not _authorized(req):
+        return HttpResponse(
+            json.dumps({"error": "Unauthorized"}, ensure_ascii=False),
+            status_code=401,
+            mimetype="application/json",
+        )
     try:
         body = req.get_json()
         if not isinstance(body, dict):

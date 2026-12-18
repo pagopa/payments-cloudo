@@ -55,18 +55,20 @@ def _schema_ids(req: HttpRequest, parsed_body: dict) -> list[str]:
 def _routing_info(
     req: HttpRequest, team: Optional[str], smart_routing: SmartRoutingApi
 ) -> dict[str, Any]:
-    """Notification targets: request overrides, then team config, then defaults."""
+    """Notification targets: header overrides, then team config, then defaults.
+
+    Tokens are read from headers only: query strings end up in access logs.
+    """
     token, channel = notify.get_default_notification_settings()
     return {
         "team": team or "default",
-        "slack_token": req.params.get("slack_token")
+        "slack_token": req.headers.get("x-cloudo-slack-token")
         or smart_routing.resolve_slack_token(team or "default")
         or token,
         "slack_channel": req.params.get("slack_channel")
         or channel
         or (os.environ.get("SLACK_CHANNEL") or "#cloudo-test").strip(),
-        "jsm_token": req.params.get("jsm_api_key")
-        or req.params.get("opsgenie_api_key")
+        "jsm_token": req.headers.get("x-cloudo-jsm-key")
         or smart_routing.resolve_jsm_apikey(team or "default"),
     }
 

@@ -115,6 +115,35 @@ def verify_session_token(token: str) -> tuple[bool, dict]:
         return False, {}
 
 
+API_TOKEN_HASH_PREFIX = "sha256:"
+
+
+def hash_api_token(token: str) -> str:
+    """API tokens are high-entropy random strings, so a plain SHA-256 is enough
+    to keep a leaked table from being usable as credentials."""
+    digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    return f"{API_TOKEN_HASH_PREFIX}{digest}"
+
+
+def refresh_session(session: dict) -> Optional[dict]:
+    """Re-read role/team from the users table so a demoted or deleted user loses
+    access immediately instead of when the (8h) session token expires."""
+    username = session.get("username")
+    if not username:
+        return None
+    try:
+        entity = storage.get_table_client(TABLE_USERS).get_entity(
+            partition_key="Operator", row_key=username
+        )
+    except Exception as e:
+        logging.warning(f"Session refresh failed for {username}: {type(e).__name__}")
+        return None
+    refreshed = dict(session)
+    refreshed["role"] = entity.get("role") or session.get("role")
+    refreshed["team"] = team_access.normalize_team(entity.get("team"))
+    return refreshed
+
+
 def get_authenticated_user(
     req: HttpRequest,
 ) -> tuple[Optional[dict], Optional[HttpResponse]]:
@@ -124,7 +153,9 @@ def get_authenticated_user(
         token = auth_header.split(" ", 1)[1]
         ok, session = verify_session_token(token)
         if ok:
-            return session, None
+            refreshed = refresh_session(session)
+            if refreshed:
+                return refreshed, None
 
     # 2. Check x-cloudo-key (Personal API Token or Global Secret)
     cloudo_key = req.headers.get("x-cloudo-key")
@@ -150,9 +181,18 @@ def get_authenticated_user(
             # This is not efficient (O(N)), but Table Storage doesn't support secondary indexes easily.
             # For a small number of users it's fine.
             # Alternatively, we could use a separate table for token lookup.
-            users = table_client.query_entities(
-                query_filter="api_token eq @token", parameters={"token": cloudo_key}
-            )
+            hashed = hash_api_token(cloudo_key)
+            if cloudo_key.startswith(API_TOKEN_HASH_PREFIX):
+                # a stored hash must never work as a credential itself
+                users = table_client.query_entities(
+                    query_filter="api_token eq @hashed", parameters={"hashed": hashed}
+                )
+            else:
+                # plain-text match keeps tokens issued before hashing working
+                users = table_client.query_entities(
+                    query_filter="api_token eq @hashed or api_token eq @token",
+                    parameters={"hashed": hashed, "token": cloudo_key},
+                )
             for u in users:
                 return {
                     "username": f"{u.get('RowKey')}-api",

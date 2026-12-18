@@ -68,13 +68,19 @@ def dev_test_run(req: HttpRequest, log_table: Out, workers: str) -> HttpResponse
     script_ref = (req_body.get("scriptRef") or "").strip()
     branch = (req_body.get("branch") or "").strip()
     run_args = req_body.get("args") or ""
-    capability = req_body.get("capability", "").strip()
+    capability = str(req_body.get("capability") or "").strip()
     script_type = req_body.get("scriptType", "python").lower()  # Default to python
 
     # Get authenticated user
     session, error_res = security.get_authenticated_user(req)
     if error_res:
         return error_res
+    if session.get("role") == "VIEWER":
+        return HttpResponse(
+            json.dumps({"error": "Unauthorized: Viewer cannot run scripts"}),
+            status_code=403,
+            mimetype="application/json",
+        )
     initiator = session.get("username") or "dev-user"
     team = session.get("team") or "default"
 

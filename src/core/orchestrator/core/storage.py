@@ -162,6 +162,19 @@ def flush_table_output(table_name: str, out: Out) -> None:
                     table.upsert_entity(entity=_normalize_table_entity(item))
 
 
+def claim_once(table_name: str, partition_key: str, row_key: str) -> bool:
+    """Atomically create a marker row; False if it already exists (lost the race)."""
+    from azure.core.exceptions import ResourceExistsError
+
+    try:
+        get_table_client(table_name).create_entity(
+            entity={"PartitionKey": partition_key, "RowKey": row_key}
+        )
+        return True
+    except ResourceExistsError:
+        return False
+
+
 def flush_queue_output(queue_name: str, out: Out) -> None:
     queue_client = get_queue_client(queue_name)
     for raw in out.get_values():

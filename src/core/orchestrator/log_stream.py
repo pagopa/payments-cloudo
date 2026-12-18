@@ -135,6 +135,9 @@ async def _authenticate(websocket: WebSocket) -> Optional[tuple[dict, bool]]:
     if not isinstance(message, dict):
         message = {}
     ok, session = security.verify_session_token(str(message.get("token") or ""))
+    if ok and message.get("type") == "auth":
+        session = await run_in_threadpool(security.refresh_session, session)
+        ok = bool(session)
     if message.get("type") != "auth" or not ok:
         await _close_with_error(
             websocket,

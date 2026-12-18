@@ -1,9 +1,12 @@
 """Worker registry endpoints and the stale-worker cleanup timer."""
 
+import hmac
 import json
 import logging
 import os
+import re
 from datetime import datetime, timedelta
+from typing import Optional
 
 from azure.core.exceptions import ResourceNotFoundError
 from core.config import DEFAULT_TEAM, TABLE_TEAMS, TABLE_WORKERS_SCHEMAS
@@ -16,6 +19,28 @@ from core import security, storage, team_access
 
 router = APIRouter()
 
+# `worker` is spliced into a URL that receives CLOUDO_SECRET_KEY: only plain host labels.
+_WORKER_HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_WORKER_LOCAL_HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}(:\d{1,5})?$")
+
+
+def _worker_base_url(worker: str) -> Optional[str]:
+    """Worker API base URL, or None when `worker` is not a plain host name."""
+    if os.getenv("LOCAL_DEV", "false").lower() == "true":
+        return f"http://{worker}/api" if _WORKER_LOCAL_HOST_RE.match(worker) else None
+    if not _WORKER_HOST_RE.match(worker):
+        return None
+    return f"https://{worker}.azurewebsites.net/api"
+
+
+def _invalid_worker() -> HttpResponse:
+    return HttpResponse(
+        json.dumps({"error": "Invalid 'worker' param"}, ensure_ascii=False),
+        status_code=400,
+        mimetype="application/json",
+        headers={"Access-Control-Allow-Origin": "*"},
+    )
+
 
 def register_worker(req: HttpRequest) -> HttpResponse:
     import utils
@@ -24,7 +49,9 @@ def register_worker(req: HttpRequest) -> HttpResponse:
     expected_key = os.environ.get("CLOUDO_SECRET_KEY")
     request_key = req.headers.get("x-cloudo-key")
 
-    if not expected_key or request_key != expected_key:
+    if not expected_key or not hmac.compare_digest(
+        (request_key or "").encode("utf-8"), expected_key.encode("utf-8")
+    ):
         return HttpResponse(
             json.dumps({"error": "Unauthorized"}, ensure_ascii=False),
             status_code=401,
@@ -146,12 +173,10 @@ def get_worker_processes(req: HttpRequest) -> HttpResponse:
             },
         )
 
-    # Construct target URL (assuming http protocol for internal workers)
-    # If your workers use https or a specific port logic, adjust here.
-    if os.getenv("LOCAL_DEV", "false").lower() != "true":
-        target_url = f"https://{worker}.azurewebsites.net/api/processes"
-    else:
-        target_url = f"http://{worker}/api/processes"
+    base_url = _worker_base_url(worker)
+    if base_url is None:
+        return _invalid_worker()
+    target_url = f"{base_url}/processes"
 
     try:
         # Timeout short to avoid blocking the orchestrator for too long
@@ -242,19 +267,15 @@ def stop_worker_process(req: HttpRequest) -> HttpResponse:
             },
         )
 
-    if os.getenv("LOCAL_DEV", "false").lower() != "true":
-        target_url = (
-            f"https://{worker}.azurewebsites.net/api/processes/stop?exec_id={exec_id}"
-        )
-    else:
-        target_url = f"http://{worker}/api/processes/stop?exec_id={exec_id}"
+    base_url = _worker_base_url(worker)
+    if base_url is None:
+        return _invalid_worker()
 
     try:
         if not team_access.is_admin(session):
             # Non-admins can only stop runs of their own team.
-            list_url = target_url.split("/processes/stop")[0] + "/processes"
             listing = requests.get(
-                list_url,
+                f"{base_url}/processes",
                 headers={"x-cloudo-key": os.getenv("CLOUDO_SECRET_KEY")},
                 timeout=5,
             )
@@ -283,7 +304,8 @@ def stop_worker_process(req: HttpRequest) -> HttpResponse:
                     headers={"Access-Control-Allow-Origin": "*"},
                 )
         resp = requests.delete(
-            target_url,
+            f"{base_url}/processes/stop",
+            params={"exec_id": exec_id},
             headers={"x-cloudo-key": os.getenv("CLOUDO_SECRET_KEY")},
             timeout=5,
         )

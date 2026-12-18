@@ -3,8 +3,10 @@
 import hmac
 import json
 import logging
+import os
 from datetime import datetime, timedelta, timezone
 
+from azure.core.exceptions import ResourceNotFoundError
 from core.config import DEFAULT_TEAM, TABLE_USERS
 from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
 from fastapi import APIRouter, Request
@@ -236,6 +238,7 @@ def auth_google(req: HttpRequest) -> HttpResponse:
         google_res = requests.get(
             "https://www.googleapis.com/oauth2/v3/userinfo",
             headers={"Authorization": f"Bearer {access_token}"},
+            timeout=10,
         )
 
         if not google_res.ok:
@@ -257,6 +260,23 @@ def auth_google(req: HttpRequest) -> HttpResponse:
                 mimetype="application/json",
                 headers={"Access-Control-Allow-Origin": "*"},
             )
+        email = str(email).strip().lower()
+
+        # An unverified or out-of-domain address must never map onto a local account.
+        allowed_domains = {
+            d.strip().lower().lstrip("@")
+            for d in os.getenv("GOOGLE_ALLOWED_DOMAINS", "").split(",")
+            if d.strip()
+        }
+        if google_user.get("email_verified") not in (True, "true") or (
+            allowed_domains and email.rsplit("@", 1)[-1] not in allowed_domains
+        ):
+            return HttpResponse(
+                json.dumps({"error": "Google account not allowed"}),
+                status_code=403,
+                mimetype="application/json",
+                headers={"Access-Control-Allow-Origin": "*"},
+            )
 
         table_client = storage.get_table_client(TABLE_USERS)
 
@@ -266,6 +286,21 @@ def auth_google(req: HttpRequest) -> HttpResponse:
             user_entity = table_client.get_entity(
                 partition_key="Operator", row_key=username
             )
+            stored_email = str(user_entity.get("email") or "").strip().lower()
+            if stored_email != email:
+                # Same local-part, different identity: never log into that account.
+                audit.log_audit(
+                    user=username,
+                    action="USER_LOGIN_SSO_EMAIL_MISMATCH",
+                    target=email,
+                    details="Google email does not match the stored account email",
+                )
+                return HttpResponse(
+                    json.dumps({"error": "Google account not allowed"}),
+                    status_code=403,
+                    mimetype="application/json",
+                    headers={"Access-Control-Allow-Origin": "*"},
+                )
             # Update picture if changed
             updated = False
             if picture and user_entity.get("picture") != picture:
@@ -279,7 +314,7 @@ def auth_google(req: HttpRequest) -> HttpResponse:
 
             if updated:
                 table_client.update_entity(entity=user_entity)
-        except Exception:
+        except ResourceNotFoundError:
             user_entity = {
                 "PartitionKey": "Operator",
                 "RowKey": username,
@@ -391,7 +426,8 @@ def auth_profile(req: HttpRequest) -> HttpResponse:
                     "role": user_entity.get("role"),
                     "picture": user_entity.get("picture"),
                     "created_at": user_entity.get("created_at"),
-                    "api_token": user_entity.get("api_token"),
+                    "api_token": None,
+                    "has_api_token": bool(user_entity.get("api_token")),
                     "sso_provider": user_entity.get("sso_provider"),
                     "team": team_access.entity_team(user_entity),
                 }
@@ -451,7 +487,8 @@ def auth_profile(req: HttpRequest) -> HttpResponse:
             if generate_token:
                 import secrets
 
-                user_entity["api_token"] = f"cloudo_{secrets.token_urlsafe(32)}"
+                new_api_token = f"cloudo_{secrets.token_urlsafe(32)}"
+                user_entity["api_token"] = security.hash_api_token(new_api_token)
 
             table_client.update_entity(entity=user_entity, mode=UpdateMode.REPLACE)
 
@@ -466,9 +503,7 @@ def auth_profile(req: HttpRequest) -> HttpResponse:
                 json.dumps(
                     {
                         "success": True,
-                        "api_token": user_entity.get("api_token")
-                        if generate_token
-                        else None,
+                        "api_token": new_api_token if generate_token else None,
                     }
                 ),
                 status_code=200,

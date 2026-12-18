@@ -3,6 +3,7 @@
 import json
 from datetime import datetime, timezone
 
+from azure.core.exceptions import ResourceNotFoundError
 from core.config import DEFAULT_TEAM, TABLE_USERS
 from core.http import HttpRequest, HttpResponse, from_starlette, to_starlette
 from fastapi import APIRouter, Request
@@ -44,6 +45,19 @@ def users_management(req: HttpRequest) -> HttpResponse:
     from azure.data.tables import UpdateMode
 
     table_client = storage.get_table_client(TABLE_USERS)
+
+    def _role_forbidden(requested_role, existing_user=None):
+        """Only admins may grant ADMIN or touch an existing ADMIN account."""
+        if team_access.is_admin(session):
+            return None
+        existing_role = str((existing_user or {}).get("role") or "").upper()
+        if str(requested_role or "").upper() == "ADMIN" or existing_role == "ADMIN":
+            return HttpResponse(
+                json.dumps({"error": "Only administrators can manage ADMIN users"}),
+                status_code=403,
+                headers={"Access-Control-Allow-Origin": "*"},
+            )
+        return None
 
     if req.method == "GET":
         try:
@@ -101,6 +115,9 @@ def users_management(req: HttpRequest) -> HttpResponse:
                         json.dumps({"error": "User belongs to another team"}),
                         status_code=403,
                     )
+                forbidden = _role_forbidden(body.get("role", "OPERATOR"), existing_user)
+                if forbidden:
+                    return forbidden
                 created_at = existing_user.get("created_at")
 
                 # Check if user is SSO (Google)
@@ -118,7 +135,11 @@ def users_management(req: HttpRequest) -> HttpResponse:
 
                 sso_provider = existing_user.get("sso_provider")
                 picture = existing_user.get("picture")
-            except Exception:
+            except ResourceNotFoundError:
+                existing_user = None
+                forbidden = _role_forbidden(body.get("role", "OPERATOR"))
+                if forbidden:
+                    return forbidden
                 created_at = datetime.now(timezone.utc).isoformat()
                 email = body.get("email")
                 password = body.get("password")
@@ -126,7 +147,7 @@ def users_management(req: HttpRequest) -> HttpResponse:
                 picture = None
 
             team, team_error = team_access.requested_write_team(
-                body, session, existing_user if "existing_user" in locals() else None
+                body, session, existing_user
             )
             if team_error:
                 return HttpResponse(json.dumps({"error": team_error}), status_code=403)
@@ -183,6 +204,9 @@ def users_management(req: HttpRequest) -> HttpResponse:
             existing_user = table_client.get_entity(
                 partition_key="Operator", row_key=username
             )
+            forbidden = _role_forbidden(None, existing_user)
+            if forbidden:
+                return forbidden
             if team_access.entity_team(existing_user) not in {
                 DEFAULT_TEAM,
                 team_access.session_team(session),

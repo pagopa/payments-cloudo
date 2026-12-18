@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 import worker_routing
-from core.config import DEFAULT_TEAM
+from core.config import DEFAULT_TEAM, TABLE_NAME
 from core.http import HttpRequest, HttpResponse
 from models import Schema
 from services import dispatch
@@ -91,6 +91,24 @@ def already_decided(
 ) -> Optional[HttpResponse]:
     rows = storage.rows_from_binding(today_logs) or []
     if executions.only_pending_for_exec(rows, exec_id):
+        return None
+    return json_response(
+        {"message": "Already decided or executed for this ExecId"}, 409, headers
+    )
+
+
+DECISION_CLAIMS_PARTITION = "decision-claims"
+
+
+def claim_decision(
+    exec_id: str, headers: Optional[dict] = None
+) -> Optional[HttpResponse]:
+    """Only one approve/reject per ExecId wins; the loser gets a 409.
+
+    The read-then-write in `already_decided` is racy (double click, two
+    approvers); the atomic create makes the first decision final.
+    """
+    if storage.claim_once(TABLE_NAME, DECISION_CLAIMS_PARTITION, exec_id):
         return None
     return json_response(
         {"message": "Already decided or executed for this ExecId"}, 409, headers
