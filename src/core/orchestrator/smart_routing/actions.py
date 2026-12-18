@@ -42,7 +42,7 @@ def _send(
             raise ValueError("Missing/invalid Slack payload")
         ok = slack_sender(token=action.token, channel=action.channel, **slack_payload)
         return _delivery(action, ok is not False)
-    if action.type in ("jsm"):
+    if action.type == "jsm":
         if jsm_sender is None:
             raise ValueError("JSM sender not configured")
         if not action.apiKey:

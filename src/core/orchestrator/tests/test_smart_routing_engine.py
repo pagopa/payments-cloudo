@@ -689,6 +689,26 @@ def test_execute_sends_to_every_target():
     ]
 
 
+@pytest.mark.parametrize("unknown_type", ["", "j", "s", "jsm2", "JSM"])
+def test_unknown_action_type_is_ignored_not_treated_as_jsm(unknown_type):
+    jsm_calls = []
+
+    results = execute_actions(
+        decision_with(
+            Action(type=unknown_type, team="ops", apiKey="k"),
+            Action(type="slack", channel="#c", token="t", team="ops"),
+        ),
+        PAYLOAD,
+        send_slack_fn=lambda **kw: True,
+        send_jsm_fn=lambda **kw: jsm_calls.append(kw),
+    )
+
+    assert jsm_calls == []
+    assert results == [
+        {"type": "slack", "team": "ops", "status": "sent", "channel": "#c"}
+    ]
+
+
 def test_sender_returning_false_with_another_delivery_sent_skips_fallback(monkeypatch):
     monkeypatch.setenv("JSM_API_KEY_OPS", "jsm-ops")
     jsm_calls = []
