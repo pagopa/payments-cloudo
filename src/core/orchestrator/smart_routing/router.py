@@ -286,15 +286,16 @@ def route_alert(raw_ctx: dict[str, Any]) -> RoutingDecision:
         if not match_when(rule.get("when", {}), routing.ctx):
             continue
 
-        resolved, matched_team = _rule_targets(rule, routing)
+        resolved, rule_matched_team = _rule_targets(rule, routing)
         _add_requester_team_targets(resolved, routing)
         if resolved:
             logging.info(
                 f"[{routing.correlation_id}] Routing: matched rule #{idx} with {len(resolved)} action(s)"
             )
             if first_matched_rule_index is None:
+                # matched_team describes the same rule as matched_rule_index
                 first_matched_rule_index = idx
-            matched_team = matched_team or routing.team
+                matched_team = rule_matched_team or routing.team
             _merge_unique(all_actions, resolved)
 
     if all_actions:

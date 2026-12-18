@@ -495,7 +495,21 @@ def test_duplicate_targets_across_rules_are_merged(monkeypatch):
 
     assert [a.team for a in decision.actions] == ["payments", "ops"]
     assert decision.matched_rule_index == 0
-    assert decision.matched_team == "ops"
+    assert decision.matched_team == "payments"
+
+
+def test_matched_team_is_kept_when_a_later_matching_rule_has_no_actions(monkeypatch):
+    producing = {"when": {"any": "*"}, "then": [{"type": "slack", "team": "payments"}]}
+    empty = {"when": {"any": "*"}, "then": []}
+    use_rules(
+        monkeypatch,
+        {"defaults": {"slack": {"channel": "#d"}}, "rules": [producing, empty]},
+    )
+
+    decision = route_alert({"status": "failed"})
+
+    assert decision.matched_rule_index == 0
+    assert decision.matched_team == "payments"
 
 
 def test_jsm_targets_are_skipped_when_not_oncall(monkeypatch):
