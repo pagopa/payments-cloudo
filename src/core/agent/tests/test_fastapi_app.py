@@ -54,7 +54,7 @@ def test_analyze_endpoint_rejects_invalid_json():
     client = TestClient(app)
     res = client.post(
         "/api/analyze",
-        data="not-json",
+        content="not-json",
         headers={"Content-Type": "application/json"},
     )
     assert res.status_code == 400
