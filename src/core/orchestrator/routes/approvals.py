@@ -3,6 +3,7 @@
 import json
 import logging
 import uuid
+from typing import Optional
 
 import utils
 from core.config import TABLE_NAME, TABLE_SCHEMAS, TABLE_WORKERS_SCHEMAS
@@ -229,6 +230,29 @@ def reject(
     )
 
 
+def _decision_logs(partition_key: str) -> str:
+    """Rows of the pending execution's partition plus today's, so a decision taken
+    after midnight (written to today's partition) still blocks a second one."""
+    rows = storage.rows_from_binding(
+        storage.query_table_rows(TABLE_NAME, partition_key=partition_key)
+    )
+    today = utils.today_partition_key()
+    if rows is not None and today != partition_key:
+        today_rows = storage.rows_from_binding(
+            storage.query_table_rows(TABLE_NAME, partition_key=today)
+        )
+        rows = rows + (today_rows or [])
+    return json.dumps(rows, ensure_ascii=False) if rows is not None else "null"
+
+
+def _unauthenticated(req: HttpRequest) -> Optional[HttpResponse]:
+    """Reject anonymous callers before any table is read."""
+    if req.method == "OPTIONS":
+        return None
+    _, error_res = security.get_authenticated_user(req)
+    return error_res
+
+
 @router.api_route(
     "/approvals/{partitionKey}/{execId}/approve",
     methods=["GET", "OPTIONS"],
@@ -238,9 +262,12 @@ async def approve_route(request: Request, partitionKey: str, execId: str):
     req = await from_starlette(request)
 
     def _work():
+        denied = _unauthenticated(req)
+        if denied:
+            return to_starlette(denied)
         schemas = storage.query_table_rows(TABLE_SCHEMAS)
         workers = storage.query_table_rows(TABLE_WORKERS_SCHEMAS)
-        today_logs = storage.query_table_rows(TABLE_NAME, partition_key=partitionKey)
+        today_logs = _decision_logs(partitionKey)
         out = Out()
         response = to_starlette(approve(req, out, schemas, today_logs, workers))
         storage.flush_table_output(TABLE_NAME, out)
@@ -258,8 +285,11 @@ async def reject_route(request: Request, partitionKey: str, execId: str):
     req = await from_starlette(request)
 
     def _work():
+        denied = _unauthenticated(req)
+        if denied:
+            return to_starlette(denied)
         schemas = storage.query_table_rows(TABLE_SCHEMAS)
-        today_logs = storage.query_table_rows(TABLE_NAME, partition_key=partitionKey)
+        today_logs = _decision_logs(partitionKey)
         out = Out()
         response = to_starlette(reject(req, out, schemas, today_logs))
         storage.flush_table_output(TABLE_NAME, out)

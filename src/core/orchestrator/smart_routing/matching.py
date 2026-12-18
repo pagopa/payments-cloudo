@@ -84,9 +84,6 @@ def _attributes_match(when: dict[str, Any], ctx: dict[str, Any], exec_id: Any) -
     if not _field_equals(when, ctx, "namespace", exec_id):
         return False
     if "schemaName" in when:
-        logging.debug(
-            f"[{exec_id}] Routing check: schemaName '{ctx.get('schemaName')}' != '{when['schemaName']}'"
-        )
         if not _field_equals(when, ctx, "schemaName", exec_id):
             return False
     if "oncall" in when:
