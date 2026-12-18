@@ -104,8 +104,8 @@ module "cloudo" {
   # Set "aks_login_required": true and configure aks_cluster_name,
   # aks_resource_group and aks_namespace on a schema entity to connect to AKS.
   # Values supplied at runtime in resource_info override these schema defaults.
-  schemas = file("YOUR_PATH/schemas.json.tpl")
-  schedules = file("YOUR_PATH/schedules.json.tpl")
+  schemas = file("YOUR_PATH/schemas.yaml")
+  schedules = file("YOUR_PATH/schedules.yaml")
 
   orchestrator_image = {
     image_name        = "pagopa/cloudo-orchestrator"
@@ -214,26 +214,36 @@ module "cloudo" {
 }
 ```
 
-### schedules.json.tpl example
+### schemas.yaml example
 
-```json
-{
-  "schedule-default": {
-    "partition_key": "Schedule",
-    "entity": [
-      {
-        "name": "Cache Health Check",
-        "cron": "0 */5 * * * *",
-        "runbook": "src/runbooks/aks/cache-health.sh",
-        "run_args": "--namespace apiconfig",
-        "worker_pool": "generic",
-        "enabled": true,
-        "oncall": true,
-        "severity": "Sev2"
-      }
-    ]
-  }
-}
+Configs are written in YAML (JSON is still accepted, since it is valid YAML).
+
+```yaml
+- partition_key: generic
+  entity:
+    - id: 000-0000-0e0e00ww-wqesd
+      name: check-system
+      description: Check system health
+      runbook: check_sys.sh
+      worker: Runbook
+      oncall: true
+      require_approval: false
+```
+
+### schedules.yaml example
+
+```yaml
+schedule-default:
+  partition_key: Schedule
+  entity:
+    - name: Cache Health Check
+      cron: "0 */5 * * * *"
+      runbook: src/runbooks/aks/cache-health.sh
+      run_args: --namespace apiconfig
+      worker_pool: generic
+      enabled: true
+      oncall: true
+      severity: Sev2
 ```
 
 `id` is generated automatically by Terraform as UUID. `severity` is optional ("Sev0".."Sev4"):

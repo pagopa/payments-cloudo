@@ -1,6 +1,6 @@
 locals {
   schemas_entities = flatten([
-    for partition, k in jsondecode(var.schemas) :
+    for partition, k in yamldecode(var.schemas) :
     [
       for item in k.entity :
       {
@@ -12,7 +12,7 @@ locals {
   )
 
   schedules_entities = flatten([
-    for schedule_group, k in jsondecode(var.schedules) :
+    for schedule_group, k in yamldecode(var.schedules) :
     [
       for item in k.entity :
       {

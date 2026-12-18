@@ -35,11 +35,11 @@ variable "application_insights_rg" {
 }
 
 variable "schemas" {
-  description = "The name of the Storage Table for runbook schemas."
+  description = "Runbook schemas to seed into the RunbookSchemas table, as a YAML document (JSON is also accepted, being valid YAML)."
   type        = string
   validation {
     condition = alltrue([
-      for k, v in jsondecode(var.schemas) : (
+      for k, v in yamldecode(var.schemas) : (
         length(setsubtract(keys(v), ["partition_key", "entity"])) == 0 &&
 
         alltrue([
@@ -48,9 +48,9 @@ variable "schemas" {
               "id", "name", "description", "runbook", "run_args", "worker", "oncall", "enabled", "tags", "require_approval", "aks_login_required", "aks_cluster_name", "aks_resource_group", "aks_namespace", "group", "team"
             ])) == 0 &&
             item.id != "" && item.name != "" && item.runbook != "" && item.worker != "" &&
-            contains([true, false], lookup(item, "oncall", "")) &&
-            contains([true, false], lookup(item, "require_approval", "")) &&
-            contains([true, false], lookup(item, "aks_login_required", false))
+            can(tobool(lookup(item, "oncall", true))) &&
+            can(tobool(lookup(item, "require_approval", false))) &&
+            can(tobool(lookup(item, "aks_login_required", false)))
           )
         ])
       )
@@ -60,12 +60,12 @@ variable "schemas" {
 }
 
 variable "schedules" {
-  description = "Schedules to seed into CloudoSchedules table."
+  description = "Schedules to seed into the CloudoSchedules table, as a YAML document (JSON is also accepted, being valid YAML)."
   type        = string
   default     = "{}"
   validation {
     condition = alltrue([
-      for k, v in jsondecode(var.schedules) : (
+      for k, v in yamldecode(var.schedules) : (
         length(setsubtract(keys(v), ["partition_key", "entity"])) == 0 &&
         alltrue([
           for item in v.entity : (
@@ -73,8 +73,8 @@ variable "schedules" {
               "name", "cron", "runbook", "run_args", "queue", "worker_pool", "enabled", "oncall", "team", "severity"
             ])) == 0 &&
             item.name != "" && item.cron != "" && item.runbook != "" &&
-            contains([true, false], lookup(item, "enabled", true)) &&
-            contains([true, false], lookup(item, "oncall", true))
+            can(tobool(lookup(item, "enabled", true))) &&
+            can(tobool(lookup(item, "oncall", true)))
           )
         ])
       )
