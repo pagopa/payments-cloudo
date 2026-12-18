@@ -29,7 +29,7 @@ module "cloudo_orchestrator" {
       "FASTAPI_NOTIFICATION_BATCH_SIZE"         = tostring(var.orchestrator_fastapi_notification_batch_size)
       "FASTAPI_NOTIFICATION_VISIBILITY_TIMEOUT" = tostring(var.orchestrator_fastapi_notification_visibility_timeout)
       "APPROVAL_TTL_MIN"                        = var.approval_runbook.ttl_min
-      "APPROVAL_SECRET"                         = var.approval_runbook.secret
+      "APPROVAL_SECRET"                         = random_password.approval_secret.result
       "CLOUDO_SECRET_KEY"                       = random_password.internal_auth_token.result
       "SESSION_SECRET"                          = random_password.session_secret.result
       "NEXTJS_URL"                              = "${var.prefix}-cloudo-ui.azurewebsites.net"

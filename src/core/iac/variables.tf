@@ -398,7 +398,6 @@ variable "approval_runbook" {
   description = "(Optional) Configuration for approval runbook settings including time-to-live in minutes and secret key for approval validation. If not provided, approval functionality will use default settings."
   type = object({
     ttl_min = optional(string)
-    secret  = optional(string)
   })
   default = {}
 }
