@@ -9,11 +9,11 @@ variable "schedules_table_id" {
 }
 
 variable "schemas" {
-  description = "Schemas json payload to seed into RunbookSchemas table."
+  description = "Schemas YAML payload to seed into RunbookSchemas table."
   type        = string
 }
 
 variable "schedules" {
-  description = "Schedules json payload to seed into CloudoSchedules table."
+  description = "Schedules YAML payload to seed into CloudoSchedules table."
   type        = string
 }

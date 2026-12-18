@@ -32,7 +32,7 @@ module "function_app" {
   # vnet_rg = "dvopla-d-itn-vnet-rg"
 
 
-  schemas = file("${path.module}/schemas.json.tpl")
+  schemas = file("${path.module}/schemas.yaml")
 
   orchestrator_image = {
     image_name        = "pagopa/cloudo-orchestrator"
@@ -42,11 +42,26 @@ module "function_app" {
     registry_password = data.azurerm_key_vault_secret.github_pat.value
   }
 
-  worker_image = {
+  workers_config = {
+    workers = {
+      "generic-worker" = "generic"
+    }
     image_name        = "pagopa/cloudo-worker"
     image_tag         = "0.1.1"
     registry_url      = "https://ghcr.io"
     registry_username = "payments-cloud-bot"
     registry_password = data.azurerm_key_vault_secret.github_pat.value
   }
+
+  ui_image = {
+    image_name        = "pagopa/cloudo-ui"
+    image_tag         = "0.1.0"
+    registry_url      = "https://ghcr.io"
+    registry_username = "payments-cloud-bot"
+    registry_password = data.azurerm_key_vault_secret.github_pat.value
+  }
+
+  private_endpoint_dns_zone_name          = "privatelink.azurewebsites.net"
+  vpn_subnet_id                           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/test-rg/providers/Microsoft.Network/virtualNetworks/test-vnet/subnets/vpn"
+  cloudo_google_sso_integration_client_id = "test-client-id.apps.googleusercontent.com"
 }
