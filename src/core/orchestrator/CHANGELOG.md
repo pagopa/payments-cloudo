@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.0.0](https://github.com/pagopa/payments-cloudo/compare/orchestrator-v0.31.0...orchestrator-v1.0.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* migrate orchestrator, worker and agent from Azure Functions to plain FastAPI containers on App Service ([#148](https://github.com/pagopa/payments-cloudo/issues/148))
+
+### 🚀 Features
+
+* [PAYMCLOUD-1625] Implement maintenance mode that routes runbooks instead of executing them ([#159](https://github.com/pagopa/payments-cloudo/issues/159)) ([ffeafdb](https://github.com/pagopa/payments-cloudo/commit/ffeafdb77d65a8c5c11d4da7572bf6432c7b3de2))
+* [PAYMCLOUD-1628] add admin Backoffice console and widen UI page layouts ([#161](https://github.com/pagopa/payments-cloudo/issues/161)) ([b124412](https://github.com/pagopa/payments-cloudo/commit/b124412bca9833e47ebff79f05c4dc94026a556a))
+* run dev test scripts from a GitHub repo branch in Studio ([#145](https://github.com/pagopa/payments-cloudo/issues/145)) ([afbb69c](https://github.com/pagopa/payments-cloudo/commit/afbb69c637603136d8d9b55a03acbd1f653ccc8d))
+* support multi-process uvicorn and speed up read routes under load ([#151](https://github.com/pagopa/payments-cloudo/issues/151)) ([848e8af](https://github.com/pagopa/payments-cloudo/commit/848e8af853a2cc888b4d4c09af5bcae9ff88299f))
+
+
+### 🐛 Fixes
+
+* [PAYMCLOUD-1418] Use authenticated session user as approver and drop header-based fallback ([#154](https://github.com/pagopa/payments-cloudo/issues/154)) ([0f0afb0](https://github.com/pagopa/payments-cloudo/commit/0f0afb08bf1e077ecfb16b44e799927774c5523e))
+* [PAYMCLOUD-1419] keep matched_team consistent with matched_rule_index in smart routing ([#156](https://github.com/pagopa/payments-cloudo/issues/156)) ([16b0262](https://github.com/pagopa/payments-cloudo/commit/16b0262b1945c8c9b5aadf5fbc88839ee85d8cbf))
+* [PAYMCLOUD-1420] Fix JSM action type check and silence third-party test warnings ([#155](https://github.com/pagopa/payments-cloudo/issues/155)) ([586e2af](https://github.com/pagopa/payments-cloudo/commit/586e2af30472953c6efc6bad4741507d54f8ad8d))
+* harden auth, signing secrets and table query handling ([#157](https://github.com/pagopa/payments-cloudo/issues/157)) ([62328e5](https://github.com/pagopa/payments-cloudo/commit/62328e5ac934246ec966fc6dcfb56cdaf55b27c2))
+* harden orchestrator auth, endpoints and input handling ([#158](https://github.com/pagopa/payments-cloudo/issues/158)) ([30d5055](https://github.com/pagopa/payments-cloudo/commit/30d50551bdd1cb063ccef763d3a05e7441733d1f))
+
+
+### 🧰 Refactoring
+
+* migrate orchestrator, worker and agent from Azure Functions to plain FastAPI containers on App Service ([#148](https://github.com/pagopa/payments-cloudo/issues/148)) ([f7117e6](https://github.com/pagopa/payments-cloudo/commit/f7117e6bd11229742d5aba0c9cd326bfc8ee2c5f))
+
 ## [0.31.0](https://github.com/pagopa/payments-cloudo/compare/orchestrator-v0.30.2...orchestrator-v0.31.0) (2026-11-17)
 
 
