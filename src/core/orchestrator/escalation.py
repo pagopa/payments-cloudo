@@ -178,7 +178,7 @@ def send_jsm_alert(
 
 
 def format_jsm_description(exec_id: str, resource_info: dict, api_body) -> str:
-    # deprecated: use format_jsm_description instead
+    resource_info = resource_info or {}
     raw_val = resource_info.get("_raw") or ""
     alert_data = {}
     try:

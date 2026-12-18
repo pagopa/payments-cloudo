@@ -325,11 +325,8 @@ def test_disabled_schema_is_routed(env):
 
 def test_routing_info_prefers_request_overrides(env):
     req = make_request(
-        params={
-            "slack_token": "tok-q",
-            "slack_channel": "#q",
-            "jsm_api_key": "jsm-q",
-        },
+        params={"slack_channel": "#q"},
+        headers={"x-cloudo-slack-token": "tok-q", "x-cloudo-jsm-key": "jsm-q"},
         route_params={"team": "payments"},
     )
 
@@ -465,7 +462,7 @@ def test_enqueue_failure_logs_error(env):
     res, out = call()
 
     assert res.status_code == 500
-    assert body_of(res)["response"] == {"error": "queue full"}
+    assert body_of(res)["response"] == {"error": "Failed to enqueue the run"}
     assert out.entities()[0]["Status"] == "error"
     env.route_alert.assert_called_once()
 

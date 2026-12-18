@@ -255,7 +255,12 @@ class GenericSourceParser(AlertParser):
             payload = {}
         compact_raw = json.dumps(body, separators=(",", ":"))
         result = self._base_result(
-            source, compact_raw, payload, [str(rule)], severity, monitor_condition
+            source,
+            compact_raw,
+            payload,
+            [str(rule)] if rule else [],
+            severity,
+            monitor_condition,
         )
         return self._parse_payload(payload, result)
 
@@ -306,14 +311,13 @@ class ElasticParser(GenericSourceParser):
             result["monitorCondition"] = payload_monitor_condition
 
         if payload.get("type") == "aks":
-            alert_attributes = payload.get("attributes", {})
             aks_data = {
-                "namespace": alert_attributes.pop("namespace", ""),
-                "resource_name": alert_attributes.pop("cluster_name", ""),
-                "resource_group": alert_attributes.pop("cluster_rg_name", ""),
-                "deployment": alert_attributes.pop("deployment", ""),
-                "horizontalpodautoscaler": alert_attributes.pop("hpa", ""),
-                "job": alert_attributes.pop("job", ""),
+                "namespace": alert_attributes.get("namespace", ""),
+                "resource_name": alert_attributes.get("cluster_name", ""),
+                "resource_group": alert_attributes.get("cluster_rg_name", ""),
+                "deployment": alert_attributes.get("deployment", ""),
+                "horizontalpodautoscaler": alert_attributes.get("hpa", ""),
+                "job": alert_attributes.get("job", ""),
             }
             result.update(aks_data)
 
@@ -438,7 +442,10 @@ def extract_schema_id_from_req(req: HttpRequest) -> Optional[list[str]]:
         body = None
 
     if isinstance(body, dict):
-        essentials = body.get("data", {}).get("essentials", {}) or {}
+        data = body.get("data")
+        essentials = (data.get("essentials") if isinstance(data, dict) else None) or {}
+        if not isinstance(essentials, dict):
+            essentials = {}
         raw_candidates = [
             essentials.get("alertId"),
             essentials.get("alertRule"),

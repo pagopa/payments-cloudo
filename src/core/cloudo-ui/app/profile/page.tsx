@@ -44,6 +44,7 @@ export default function ProfilePage() {
     password: "",
     confirmPassword: "",
     api_token: "",
+    has_api_token: false,
     picture: "",
     sso_provider: "",
     team: "default",
@@ -77,6 +78,7 @@ export default function ProfilePage() {
         const nextUsername = data.username ?? "";
         const nextEmail = data.email ?? "";
         const nextApiToken = data.api_token ?? "";
+        const nextHasApiToken = Boolean(data.has_api_token);
         const nextPicture = data.picture ?? "";
         const nextSsoProvider = data.sso_provider ?? "";
         const nextTeam = data.team ?? "default";
@@ -85,6 +87,7 @@ export default function ProfilePage() {
           username: nextUsername,
           email: nextEmail,
           api_token: nextApiToken,
+          has_api_token: nextHasApiToken,
           picture: nextPicture,
           sso_provider: nextSsoProvider,
           team: nextTeam,
@@ -181,7 +184,7 @@ export default function ProfilePage() {
   };
 
   const handleGenerateToken = async () => {
-    if (profile.api_token) {
+    if (profile.api_token || profile.has_api_token) {
       setShowRotateModal(true);
       return;
     }
@@ -202,7 +205,11 @@ export default function ProfilePage() {
 
       if (res.ok) {
         const data = await res.json();
-        setProfile((prev) => ({ ...prev, api_token: data.api_token ?? "" }));
+        setProfile((prev) => ({
+          ...prev,
+          api_token: data.api_token ?? "",
+          has_api_token: Boolean(data.api_token),
+        }));
         addNotification("success", "New API Token generated");
       } else {
         const data = await res.json();
@@ -505,7 +512,12 @@ export default function ProfilePage() {
                       <input
                         type={showToken ? "text" : "password"}
                         className="input h-11 w-full font-mono text-[11px] pr-20"
-                        value={profile.api_token || "NO_TOKEN_GENERATED"}
+                        value={
+                          profile.api_token ||
+                          (profile.has_api_token
+                            ? "TOKEN_HIDDEN (rotate to see a new one)"
+                            : "NO_TOKEN_GENERATED")
+                        }
                         readOnly
                       />
                       <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
@@ -547,7 +559,9 @@ export default function ProfilePage() {
                       <HiOutlineRefresh
                         className={`w-4 h-4 ${saving ? "animate-spin" : ""}`}
                       />
-                      {profile.api_token ? "Rotate Token" : "Generate Token"}
+                      {profile.api_token || profile.has_api_token
+                        ? "Rotate Token"
+                        : "Generate Token"}
                     </button>
                   </div>
                   <p className="text-[10px] text-cloudo-muted/70 uppercase tracking-tight ml-1 leading-relaxed">

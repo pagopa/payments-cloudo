@@ -5,7 +5,7 @@ import logging
 from typing import Any, Optional
 
 import utils
-from core.config import MAX_TABLE_CHARS
+from core.config import LOGS_BLOB_CONTAINER, MAX_TABLE_CHARS
 from core.http import Out
 from services import ai_triage, smart_routing_api, status_notifications
 
@@ -52,7 +52,12 @@ def _log_value(
 ) -> Optional[str]:
     """Reuse the worker's blob ref, else offload logs to blob (table fallback)."""
     provided_log_ref = body.get("log_ref") or ""
-    if isinstance(provided_log_ref, str) and log_blobs.parse_blob_ref(provided_log_ref):
+    parsed_ref = (
+        log_blobs.parse_blob_ref(provided_log_ref)
+        if isinstance(provided_log_ref, str)
+        else None
+    )
+    if parsed_ref and parsed_ref[0] == LOGS_BLOB_CONTAINER:
         return provided_log_ref
     if not logs_raw:
         return ""

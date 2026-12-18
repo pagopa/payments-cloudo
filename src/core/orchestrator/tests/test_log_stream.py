@@ -40,7 +40,9 @@ def client():
 
 @pytest.fixture
 def valid_token():
-    with patch.object(security, "verify_session_token", return_value=(True, SESSION)):
+    with patch.object(
+        security, "verify_session_token", return_value=(True, SESSION)
+    ), patch.object(security, "refresh_session", side_effect=lambda s: s):
         yield
 
 
@@ -124,6 +126,7 @@ def test_admin_include_all_teams_can_view_other_team(client):
     admin = {"username": "root", "role": "ADMIN", "team": "platform"}
     with (
         patch.object(security, "verify_session_token", return_value=(True, admin)),
+        patch.object(security, "refresh_session", side_effect=lambda s: s),
         patch.object(
             log_stream,
             "_fetch_latest_entity",

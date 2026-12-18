@@ -101,10 +101,12 @@ def env(monkeypatch):
         worker_routing=MagicMock(return_value="worker-q"),
         decision=SimpleNamespace(actions=[]),
         execute_actions=MagicMock(),
+        claim=MagicMock(return_value=True),
     )
     mocks.route_alert = MagicMock(return_value=mocks.decision)
     monkeypatch.setattr(security, "get_authenticated_user", mocks.auth)
     monkeypatch.setattr(storage, "enqueue_queue_payload", mocks.enqueue)
+    monkeypatch.setattr(storage, "claim_once", mocks.claim)
     monkeypatch.setattr(audit, "log_audit", mocks.log_audit)
     monkeypatch.setattr(notify, "notify_slack_decision", mocks.notify_decision)
     monkeypatch.setattr(worker_routing, "worker_routing", mocks.worker_routing)
@@ -567,3 +569,22 @@ def test_unauthenticated_helper_skips_options_and_rejects_anonymous(env):
 
     env.auth.return_value = (dict(OPERATOR), None)
     assert approvals._unauthenticated(make_request()) is None
+
+
+def test_approve_loses_the_claim_race_without_enqueueing(env):
+    env.claim.return_value = False
+
+    res, out = approve()
+
+    assert res.status_code == 409
+    env.enqueue.assert_not_called()
+    assert out.values == []
+
+
+def test_reject_loses_the_claim_race_without_writing(env):
+    env.claim.return_value = False
+
+    res, out = reject()
+
+    assert res.status_code == 409
+    assert out.values == []

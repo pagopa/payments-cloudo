@@ -52,6 +52,10 @@ def approve(
     if error_res:
         return error_res
 
+    error_res = decision_steps.claim_decision(exec_id)
+    if error_res:
+        return error_res
+
     partition_key = utils.today_partition_key()
     requested_at = utils.format_requested_at()
     try:
@@ -176,6 +180,12 @@ def reject(
     if error_res:
         return error_res
     error_res = decision_steps.team_forbidden(session, pending.resource_team)
+    if error_res:
+        return error_res
+
+    error_res = decision_steps.claim_decision(
+        exec_id, headers={"Access-Control-Allow-Origin": "*"}
+    )
     if error_res:
         return error_res
 
