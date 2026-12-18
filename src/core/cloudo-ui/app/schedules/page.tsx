@@ -24,6 +24,9 @@ import {
   HiOutlineBan,
   HiOutlineClipboardCopy,
   HiOutlineChip,
+  HiOutlineChevronDown,
+  HiOutlineChevronUp,
+  HiOutlineSelector,
   HiCode,
   HiPlay,
 } from "react-icons/hi";
@@ -52,6 +55,15 @@ interface Notification {
   message: string;
 }
 
+type SortKey = "status" | "name" | "cron" | "runbook" | "last_run" | "next_run";
+type SortDir = "asc" | "desc";
+
+const isTerraform = (s: Schedule) =>
+  s.locked === true || (s.managed_by || "").toLowerCase() === "terraform";
+
+const FILTER_SELECT =
+  "bg-cloudo-dark border border-cloudo-border px-2 py-1.5 text-[11px] font-bold uppercase tracking-widest text-cloudo-text outline-none focus:border-cloudo-accent";
+
 const createNotificationId = () =>
   `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -75,6 +87,18 @@ export default function SchedulesPage() {
   const [user, setUser] = useState<{ role: string; team?: string } | null>(
     null,
   );
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "enabled" | "disabled"
+  >("all");
+  const [teamFilter, setTeamFilter] = useState("all");
+  const [sourceFilter, setSourceFilter] = useState<
+    "all" | "terraform" | "manual"
+  >("all");
+  const [oncallOnly, setOncallOnly] = useState(false);
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({
+    key: "name",
+    dir: "asc",
+  });
   const [codeSourceSelector, setCodeSourceSelector] = useState<
     "parsed" | "source"
   >("parsed");
@@ -237,13 +261,103 @@ export default function SchedulesPage() {
     }
   };
 
+  const teams = useMemo(
+    () => Array.from(new Set(schedules.map((s) => s.team || "default"))).sort(),
+    [schedules],
+  );
+
+  // Next run is derived from the cron: compute once per schedule, not per sort compare.
+  const nextRuns = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const s of schedules) {
+      map.set(s.id, s.enabled ? nextCronRun(s.cron) : null);
+    }
+    return map;
+  }, [schedules]);
+
   const filteredSchedules = useMemo(() => {
-    return schedules.filter(
-      (s) =>
-        s.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.id?.toLowerCase().includes(searchQuery.toLowerCase()),
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = schedules.filter((s) => {
+      if (
+        q &&
+        ![s.name, s.id, s.runbook, s.cron].some(
+          (v) => v?.toLowerCase().includes(q),
+        )
+      )
+        return false;
+      if (statusFilter === "enabled" && !s.enabled) return false;
+      if (statusFilter === "disabled" && s.enabled) return false;
+      if (teamFilter !== "all" && (s.team || "default") !== teamFilter)
+        return false;
+      if (sourceFilter === "terraform" && !isTerraform(s)) return false;
+      if (sourceFilter === "manual" && isTerraform(s)) return false;
+      if (oncallOnly && !s.oncall) return false;
+      return true;
+    });
+
+    const value = (s: Schedule): string | number | null => {
+      switch (sort.key) {
+        case "status":
+          return s.enabled ? 1 : 0;
+        case "name":
+          return (s.name || s.id || "").toLowerCase();
+        case "cron":
+          return (s.cron || "").toLowerCase();
+        case "runbook":
+          return (s.runbook || "").toLowerCase();
+        case "last_run": {
+          const t = s.last_run ? Date.parse(s.last_run) : NaN;
+          return Number.isNaN(t) ? null : t;
+        }
+        case "next_run":
+          return nextRuns.get(s.id) ?? null;
+      }
+    };
+    const dir = sort.dir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      const va = value(a);
+      const vb = value(b);
+      // Missing values (never run / disabled) always sink to the bottom.
+      if (va === null && vb === null) return 0;
+      if (va === null) return 1;
+      if (vb === null) return -1;
+      if (va < vb) return -1 * dir;
+      if (va > vb) return 1 * dir;
+      return 0;
+    });
+  }, [
+    schedules,
+    searchQuery,
+    statusFilter,
+    teamFilter,
+    sourceFilter,
+    oncallOnly,
+    sort,
+    nextRuns,
+  ]);
+
+  const hasFilters =
+    searchQuery !== "" ||
+    statusFilter !== "all" ||
+    teamFilter !== "all" ||
+    sourceFilter !== "all" ||
+    oncallOnly;
+
+  const clearFilters = () => {
+    setSearchQuery("");
+    setStatusFilter("all");
+    setTeamFilter("all");
+    setSourceFilter("all");
+    setOncallOnly(false);
+  };
+
+  const toggleSort = (key: SortKey) =>
+    setSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === "asc" ? "desc" : "asc" }
+        : // Dates read best newest-first, text oldest/alphabetical-first.
+          { key, dir: key === "last_run" ? "desc" : "asc" },
     );
-  }, [schedules, searchQuery]);
 
   if (
     user &&
@@ -369,6 +483,74 @@ export default function SchedulesPage() {
         </div>
       </div>
 
+      {/* Filters */}
+      <div className="flex flex-wrap items-center gap-3 px-8 py-3 border-b border-cloudo-border bg-cloudo-panel/60">
+        <label className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-cloudo-muted">
+          Status
+          <select
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as "all" | "enabled" | "disabled")
+            }
+            className={FILTER_SELECT}
+          >
+            <option value="all">All</option>
+            <option value="enabled">Enabled</option>
+            <option value="disabled">Disabled</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-cloudo-muted">
+          Team
+          <select
+            value={teamFilter}
+            onChange={(e) => setTeamFilter(e.target.value)}
+            className={FILTER_SELECT}
+          >
+            <option value="all">All</option>
+            {teams.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-cloudo-muted">
+          Managed by
+          <select
+            value={sourceFilter}
+            onChange={(e) =>
+              setSourceFilter(e.target.value as "all" | "terraform" | "manual")
+            }
+            className={FILTER_SELECT}
+          >
+            <option value="all">All</option>
+            <option value="terraform">Terraform</option>
+            <option value="manual">Manual</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-cloudo-muted cursor-pointer">
+          <input
+            type="checkbox"
+            checked={oncallOnly}
+            onChange={(e) => setOncallOnly(e.target.checked)}
+          />
+          On call only
+        </label>
+        <div className="ml-auto flex items-center gap-4 text-[10px] font-black uppercase tracking-widest text-cloudo-muted">
+          <span aria-live="polite">
+            {filteredSchedules.length} of {schedules.length}
+          </span>
+          {hasFilters && (
+            <button
+              onClick={clearFilters}
+              className="text-cloudo-accent hover:text-cloudo-text transition-colors underline underline-offset-2"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="flex-1 overflow-auto p-8">
         <div className="w-full">
           <div className="border border-cloudo-border bg-cloudo-panel overflow-hidden relative">
@@ -379,18 +561,45 @@ export default function SchedulesPage() {
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-cloudo-border bg-cloudo-accent/10">
-                    <th className="px-3 py-3 font-black text-cloudo-muted uppercase tracking-[0.2em] text-[10px]">
-                      Task
-                    </th>
-                    <th className="px-3 py-3 font-black text-cloudo-muted uppercase tracking-[0.2em] text-[10px]">
-                      Cron
-                    </th>
-                    <th className="hidden md:table-cell px-3 py-3 font-black text-cloudo-muted uppercase tracking-[0.2em] text-[10px]">
-                      Runbook
-                    </th>
-                    <th className="hidden md:table-cell px-3 py-3 font-black text-cloudo-muted uppercase tracking-[0.2em] text-[10px]">
-                      Last / Next (Rome)
-                    </th>
+                    <SortTh
+                      label="Task"
+                      k="name"
+                      sort={sort}
+                      onSort={toggleSort}
+                    />
+                    <SortTh
+                      label="Status"
+                      k="status"
+                      sort={sort}
+                      onSort={toggleSort}
+                    />
+                    <SortTh
+                      label="Cron"
+                      k="cron"
+                      sort={sort}
+                      onSort={toggleSort}
+                    />
+                    <SortTh
+                      label="Runbook"
+                      k="runbook"
+                      sort={sort}
+                      onSort={toggleSort}
+                      className="hidden md:table-cell"
+                    />
+                    <SortTh
+                      label="Last (Rome)"
+                      k="last_run"
+                      sort={sort}
+                      onSort={toggleSort}
+                      className="hidden md:table-cell"
+                    />
+                    <SortTh
+                      label="Next (Rome)"
+                      k="next_run"
+                      sort={sort}
+                      onSort={toggleSort}
+                      className="hidden md:table-cell"
+                    />
                     <th className="px-3 py-3 font-black text-cloudo-muted uppercase tracking-[0.2em] text-right text-[10px]">
                       Actions
                     </th>
@@ -400,7 +609,7 @@ export default function SchedulesPage() {
                   {loading ? (
                     <tr>
                       <td
-                        colSpan={5}
+                        colSpan={7}
                         className="py-32 text-center text-cloudo-muted italic animate-pulse uppercase tracking-[0.5em] font-black opacity-50"
                       >
                         Syncing Cron Registry...
@@ -409,10 +618,12 @@ export default function SchedulesPage() {
                   ) : filteredSchedules.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={5}
+                        colSpan={7}
                         className="py-32 text-center text-sm font-black uppercase tracking-[0.5em] opacity-40 italic"
                       >
-                        NO_SCHEDULES_FOUND
+                        {hasFilters
+                          ? "NO_MATCH_FOR_FILTERS"
+                          : "NO_SCHEDULES_FOUND"}
                       </td>
                     </tr>
                   ) : (
@@ -481,6 +692,22 @@ export default function SchedulesPage() {
                                 </div>
                               </div>
                             </td>
+                            <td className="px-3 py-2.5 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest ${
+                                  s.enabled
+                                    ? "text-cloudo-ok"
+                                    : "text-cloudo-muted"
+                                }`}
+                              >
+                                {s.enabled ? (
+                                  <HiOutlineCheckCircle className="w-4 h-4" />
+                                ) : (
+                                  <HiOutlineBan className="w-4 h-4" />
+                                )}
+                                {s.enabled ? "Enabled" : "Disabled"}
+                              </span>
+                            </td>
                             <td className="px-3 py-2.5">
                               <span className="bg-cloudo-accent/10 border border-cloudo-border px-2 py-1 font-mono text-cloudo-accent/80 text-[11px] whitespace-nowrap">
                                 {s.cron}
@@ -496,29 +723,21 @@ export default function SchedulesPage() {
                                 <span className="truncate">{s.runbook}</span>
                               </button>
                             </td>
+                            <td className="hidden md:table-cell px-3 py-2.5 font-mono text-[11px] whitespace-nowrap text-cloudo-muted">
+                              {s.last_run
+                                ? formatRome(s.last_run)
+                                : "NEVER_EXECUTED"}
+                            </td>
                             <td className="hidden md:table-cell px-3 py-2.5 font-mono text-[11px] whitespace-nowrap">
-                              <div className="text-cloudo-muted opacity-70">
-                                <span className="inline-block w-9 text-[9px] uppercase tracking-widest">
-                                  Last
+                              {s.enabled ? (
+                                <span className="text-cloudo-accent/80">
+                                  {nextRuns.get(s.id) || "NOT_SCHEDULED"}
                                 </span>
-                                {s.last_run
-                                  ? formatRome(s.last_run)
-                                  : "NEVER_EXECUTED"}
-                              </div>
-                              <div>
-                                <span className="inline-block w-9 text-[9px] uppercase tracking-widest text-cloudo-muted opacity-70">
-                                  Next
+                              ) : (
+                                <span className="text-cloudo-muted opacity-60">
+                                  DISABLED
                                 </span>
-                                {s.enabled ? (
-                                  <span className="text-cloudo-accent/80">
-                                    {nextCronRun(s.cron) || "NOT_SCHEDULED"}
-                                  </span>
-                                ) : (
-                                  <span className="text-cloudo-muted opacity-60">
-                                    DISABLED
-                                  </span>
-                                )}
-                              </div>
+                              )}
                             </td>
                             <td className="px-3 py-2.5 text-right">
                               <div className="flex items-center justify-end gap-1">
@@ -847,6 +1066,51 @@ export default function SchedulesPage() {
         </div>
       )}
     </div>
+  );
+}
+
+function SortTh({
+  label,
+  k,
+  sort,
+  onSort,
+  className = "",
+}: {
+  label: string;
+  k: SortKey;
+  sort: { key: SortKey; dir: SortDir };
+  onSort: (key: SortKey) => void;
+  className?: string;
+}) {
+  const active = sort.key === k;
+  return (
+    <th
+      scope="col"
+      aria-sort={
+        active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"
+      }
+      className={`px-3 py-3 ${className}`}
+    >
+      <button
+        onClick={() => onSort(k)}
+        className={`inline-flex items-center gap-1 font-black uppercase tracking-[0.2em] text-[10px] transition-colors ${
+          active
+            ? "text-cloudo-accent"
+            : "text-cloudo-muted hover:text-cloudo-text"
+        }`}
+      >
+        {label}
+        {active ? (
+          sort.dir === "asc" ? (
+            <HiOutlineChevronUp className="w-3 h-3" />
+          ) : (
+            <HiOutlineChevronDown className="w-3 h-3" />
+          )
+        ) : (
+          <HiOutlineSelector className="w-3 h-3 opacity-50" />
+        )}
+      </button>
+    </th>
   );
 }
 
