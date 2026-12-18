@@ -13,6 +13,9 @@ from routes import (
     approvals,
     audit_logs,
     auth,
+    backoffice,
+    backoffice_admin,
+    backoffice_ops,
     dev_testrun,
     logs,
     maintenance,
@@ -149,6 +152,7 @@ def _run_scheduler_timers() -> None:
 
     _wait_until_next_minute()
 
+    _tick = 0
     while not _STOP_EVENT.is_set():
         try:
             schedules.scheduler_engine()
@@ -158,6 +162,12 @@ def _run_scheduler_timers() -> None:
             workers.worker_cleanup()
         except Exception:
             logging.exception("Worker cleanup failed")
+        if _tick % 5 == 0:
+            try:
+                backoffice.auto_close_stuck_executions()
+            except Exception:
+                logging.exception("Backoffice auto-close failed")
+        _tick += 1
         # Recalculate sleep to next minute boundary after each run,
         # so drift from execution time never accumulates.
         _wait_until_next_minute()
@@ -241,6 +251,9 @@ for _module in (
     users,
     settings,
     maintenance,
+    backoffice,
+    backoffice_admin,
+    backoffice_ops,
     audit_logs,
     trigger,
     approvals,

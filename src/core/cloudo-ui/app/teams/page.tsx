@@ -133,7 +133,7 @@ export default function TeamsPage() {
       </div>
 
       <div className="flex-1 overflow-auto p-8">
-        <div className="max-w-[1100px] mx-auto border border-cloudo-border bg-cloudo-panel overflow-hidden">
+        <div className="w-full border border-cloudo-border bg-cloudo-panel overflow-hidden">
           {error && (
             <div className="px-6 py-4 border-b border-cloudo-err/30 text-cloudo-err text-xs uppercase tracking-widest">
               {error}

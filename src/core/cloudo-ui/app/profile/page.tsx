@@ -369,7 +369,7 @@ export default function ProfilePage() {
       </div>
 
       <div className="flex-1 overflow-auto p-8">
-        <div className="max-w-4xl mx-auto">
+        <div className="w-full">
           <div className="bg-cloudo-panel border border-cloudo-border relative overflow-hidden">
             {/* Decorative corner */}
             <div className="absolute top-0 right-0 w-16 h-16 overflow-hidden pointer-events-none">

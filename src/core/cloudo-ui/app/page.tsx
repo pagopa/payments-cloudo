@@ -384,7 +384,7 @@ export default function DashboardPage() {
       </div>
 
       <div className="flex-1 overflow-auto p-5 sm:p-6 lg:p-8">
-        <div className="max-w-[1400px] mx-auto space-y-6">
+        <div className="w-full space-y-6">
           {/* Welcome Hero */}
           <div className="relative overflow-hidden bg-cloudo-panel border border-cloudo-border p-5 sm:p-6">
             <div className="absolute -right-10 -top-10 w-48 h-48 bg-cloudo-accent/5 rounded-full blur-3xl pointer-events-none" />

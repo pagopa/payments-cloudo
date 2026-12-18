@@ -625,7 +625,7 @@ export default function AnalyticsPage() {
           refreshing ? "opacity-60" : "opacity-100"
         }`}
       >
-        <div className="max-w-[1400px] mx-auto space-y-6">
+        <div className="w-full space-y-6">
           {/* KPI row: one hero figure + supporting tiles */}
           <section
             aria-label="Key metrics"

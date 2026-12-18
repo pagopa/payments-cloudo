@@ -6,7 +6,7 @@ import hmac
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from core.config import APPROVAL_SECRET, DEFAULT_TEAM, SESSION_SECRET, TABLE_USERS
@@ -125,6 +125,23 @@ def hash_api_token(token: str) -> str:
     return f"{API_TOKEN_HASH_PREFIX}{digest}"
 
 
+SESSION_TTL = timedelta(hours=8)  # keep in sync with the login routes
+
+
+def _issued_before(session: dict, valid_after: str) -> bool:
+    """True if the session token predates `valid_after` (or cannot be dated)."""
+    try:
+        expires = datetime.fromisoformat(str(session.get("expires_at")))
+        floor = datetime.fromisoformat(str(valid_after))
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=timezone.utc)
+        if floor.tzinfo is None:
+            floor = floor.replace(tzinfo=timezone.utc)
+        return expires - SESSION_TTL < floor
+    except Exception:
+        return True
+
+
 def refresh_session(session: dict) -> Optional[dict]:
     """Re-read role/team from the users table so a demoted or deleted user loses
     access immediately instead of when the (8h) session token expires."""
@@ -137,6 +154,10 @@ def refresh_session(session: dict) -> Optional[dict]:
         )
     except Exception as e:
         logging.warning(f"Session refresh failed for {username}: {type(e).__name__}")
+        return None
+    valid_after = entity.get("sessions_valid_after")
+    if valid_after and _issued_before(session, valid_after):
+        logging.info(f"Session for {username} was revoked from the backoffice")
         return None
     refreshed = dict(session)
     refreshed["role"] = entity.get("role") or session.get("role")

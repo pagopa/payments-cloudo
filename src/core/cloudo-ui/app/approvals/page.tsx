@@ -325,7 +325,7 @@ function ApprovalsPageContent() {
       </div>
 
       <div className="flex-1 overflow-auto p-8">
-        <div className="max-w-350 mx-auto">
+        <div className="w-full">
           {loading ? (
             <div className="py-24 text-center flex flex-col items-center gap-4">
               <div className="w-8 h-8 border-2 border-cloudo-accent/30 border-t-cloudo-accent rounded-full animate-spin" />

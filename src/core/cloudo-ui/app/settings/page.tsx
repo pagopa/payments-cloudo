@@ -220,7 +220,7 @@ export default function SettingsPage() {
       </div>
 
       <div className="flex-1 overflow-auto p-8">
-        <div className="max-w-4xl mx-auto space-y-12">
+        <div className="w-full space-y-12">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4">
             {/* Execution Policy Section */}
             <div className="space-y-6">

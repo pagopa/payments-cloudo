@@ -589,7 +589,7 @@ export default function SchemasPage() {
       </div>
 
       <div className="flex-1 overflow-auto p-8 space-y-8">
-        <div className="max-w-[1600px] mx-auto space-y-8">
+        <div className="w-full space-y-8">
           {/* Statistics Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatSmall

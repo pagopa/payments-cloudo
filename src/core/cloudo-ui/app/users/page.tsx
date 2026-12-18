@@ -300,7 +300,7 @@ export default function UsersPage() {
       </div>
 
       <div className="flex-1 overflow-auto p-8">
-        <div className="max-w-[1400px] mx-auto">
+        <div className="w-full">
           <div className="border border-cloudo-border bg-cloudo-panel overflow-hidden relative">
             {/* Decorative corners */}
             <div className="absolute top-0 left-0 w-8 h-8 border-t border-l border-cloudo-accent/20 pointer-events-none" />
