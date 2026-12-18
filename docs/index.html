@@ -369,6 +369,7 @@
           <a href="#jsm">Jira Service Management</a>
           <a href="#triage">AI triage</a>
           <a href="#schedules">Schedules</a>
+          <a href="#backoffice">Backoffice</a>
           <a href="#observability">Observability</a>
           <a href="#runbooks">Writing runbooks</a>
           <a href="#getting-started">Getting started</a>
@@ -913,6 +914,65 @@
               notified the same way. Schedules created by Terraform are locked
               in the UI.
             </p>
+            <p>
+              The Schedules page lists them in a table that can be sorted by
+              task, status, cron, runbook, last run and next run (the next run
+              is computed from the cron expression, in Rome time), and filtered
+              by status, team, managed by (Terraform or manual) and on-call,
+              besides the free-text search on name, runbook and cron.
+            </p>
+            <p>Terraform seeds schedules from a YAML file, grouped by name:</p>
+            <pre><code>schedule-default:
+  partition_key: Schedule
+  entity:
+    - name: Cache Health Check
+      cron: "0 */5 * * * *"
+      runbook: src/runbooks/aks/cache-health.sh
+      worker_pool: generic
+      enabled: true
+      oncall: true
+      severity: Sev2</code></pre>
+          </section>
+
+          <section id="backoffice">
+            <h2>Backoffice</h2>
+            <p>
+              Administrators have a Backoffice console to keep the platform
+              healthy. Each tab reads live data and every destructive action
+              asks for confirmation (purges require typing the target name).
+            </p>
+            <ul>
+              <li>
+                <strong>Executions and AI analyses.</strong> Find stuck
+                executions and analyses and close them.
+              </li>
+              <li>
+                <strong>Routed alerts.</strong> Alerts held by maintenance or
+                routing, with replay.
+              </li>
+              <li>
+                <strong>Approvals.</strong> Oversight of pending and past
+                approvals.
+              </li>
+              <li>
+                <strong>Reliability and simulator.</strong> Failure statistics,
+                and a simulator that shows which routing rules would match an
+                alert.
+              </li>
+              <li>
+                <strong>Config doctor.</strong> Checks the configuration and
+                reports what is missing or inconsistent.
+              </li>
+              <li>
+                <strong>Workers and queues.</strong> Registered workers, queue
+                depth, peek and purge.
+              </li>
+              <li>
+                <strong>Users, tokens and sessions.</strong> Account
+                administration.
+              </li>
+              <li><strong>Retention.</strong> Purge old log entries.</li>
+            </ul>
           </section>
 
           <section id="observability">
@@ -1183,9 +1243,9 @@ curl "http://localhost:7071/api/Trigger?id=test"</code></pre>
               <li>
                 <strong>Terraform.</strong> A module installs the complete stack
                 on an Azure subscription: orchestrator, workers, UI, storage,
-                identities and alerts. Schemas and schedules can be seeded from
-                JSON files, with an optional <code>team</code> on every entry.
-                See the
+                identities and alerts. Schemas and schedules are seeded from
+                YAML files (JSON is still accepted, being valid YAML), with an
+                optional <code>team</code> on every entry. See the
                 <a
                   href="https://github.com/pagopa/payments-cloudo/blob/main/src/core/iac/README.md"
                   >infrastructure documentation</a
