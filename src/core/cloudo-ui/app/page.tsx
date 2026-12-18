@@ -122,7 +122,7 @@ export default function DashboardPage() {
         today.getMonth() + 1,
       ).padStart(2, "0")}${String(today.getDate()).padStart(2, "0")}`;
       const logsRes = await cloudoFetch(
-        `/logs/query?partitionKey=${partitionKey}&limit=5000`,
+        `/logs/query?partitionKey=${partitionKey}&limit=5000&latestOnly=false`,
       );
       const logsData = await logsRes.json();
 
