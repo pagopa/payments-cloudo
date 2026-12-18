@@ -11,6 +11,11 @@ resource "random_password" "session_secret" {
   special = false
 }
 
+resource "random_password" "approval_secret" {
+  length  = 32
+  special = false
+}
+
 module "storage_account" {
   source = "git::https://github.com/pagopa/terraform-azurerm-v4.git//storage_account?ref=77e0c671b8f4c11c6568e4b0cc87e30332b62090" #v8.5.1
 
