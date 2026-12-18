@@ -448,7 +448,7 @@ export default function AuditPage() {
       </div>
 
       <div className="flex-1 overflow-auto p-8 space-y-8">
-        <div className="max-w-[1400px] mx-auto space-y-8">
+        <div className="w-full space-y-8">
           {/* Statistics Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <StatSmall

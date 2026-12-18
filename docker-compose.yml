@@ -62,6 +62,8 @@ services:
       - FASTAPI_NOTIFICATION_VISIBILITY_TIMEOUT=300
       - DEV_SCRIPT_PATH=/work/runbooks/
       - CLOUDO_SECRET_KEY=local
+      - SESSION_SECRET=oqdinwodi1890d1
+      - APPROVAL_SECRET=oqdinwodi1890d1
       - NEXTJS_URL=http://frontend:3000
     depends_on:
       - azurite

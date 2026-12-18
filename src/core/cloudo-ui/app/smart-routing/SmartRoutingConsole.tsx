@@ -395,7 +395,7 @@ export function SmartRoutingConsole() {
       )}
 
       <main className="flex-1 overflow-auto p-6 lg:p-8">
-        <div className="grid grid-cols-1 xl:grid-cols-[240px_minmax(0,1fr)_280px] gap-6 max-w-[1500px] mx-auto">
+        <div className="grid grid-cols-1 xl:grid-cols-[240px_minmax(0,1fr)_280px] gap-6">
           <aside className="border border-cloudo-border bg-cloudo-panel h-fit">
             <div className="p-4 border-b border-cloudo-border flex items-center gap-2">
               <HiOutlineUsers className="text-cloudo-accent" />

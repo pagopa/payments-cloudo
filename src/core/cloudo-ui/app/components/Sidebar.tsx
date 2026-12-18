@@ -8,6 +8,7 @@ import {
   HiOutlineChevronDoubleLeft,
   HiOutlineChevronDoubleRight,
   HiOutlineLogout,
+  HiOutlineAdjustments,
   HiOutlineChartBar,
   HiOutlineCog,
   HiOutlineTerminal,
@@ -57,6 +58,12 @@ const navigation: NavItem[] = [
   },
   { name: "Collection", href: "/collection", icon: <HiOutlineCollection /> },
   { name: "Users", href: "/users", icon: <HiOutlineUsers />, adminOnly: true },
+  {
+    name: "Backoffice",
+    href: "/backoffice",
+    icon: <HiOutlineAdjustments />,
+    adminOnly: true,
+  },
   {
     name: "Audit Logs",
     href: "/audit",

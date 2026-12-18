@@ -463,7 +463,7 @@ export function WorkersPanel() {
       </div>
 
       <div className="flex-1 overflow-auto p-8 space-y-12">
-        <div className="max-w-[1400px] mx-auto space-y-12">
+        <div className="w-full space-y-12">
           {/* Section: Worker Processes */}
           <section className="space-y-6">
             <div className="flex items-center gap-3">

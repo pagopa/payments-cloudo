@@ -721,7 +721,7 @@ export default function StudioPage() {
 
         {/* Center: Handbook Content */}
         <div className="flex-1 overflow-y-auto bg-cloudo-dark custom-scrollbar">
-          <div className="max-w-4xl mx-auto p-12 space-y-12">
+          <div className="w-full p-12 space-y-12">
             <nav className="sticky top-0 z-10 -mt-12 -mx-12 px-12 py-3 mb-4 bg-cloudo-dark/95 backdrop-blur-sm border-b border-cloudo-border flex gap-6">
               {HANDBOOK_SECTIONS.map((s) => (
                 <a
