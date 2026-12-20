@@ -168,6 +168,25 @@ test-env-stop:
 .PHONY: test-env-restart
 test-env-restart: test-env-stop test-env-start
 
+# CLI (Go)
+CLI_PATH := src/cli
+CLI_VERSION ?= 0.0.0-local
+CLI_PREFIX ?= $(HOME)/.local/bin
+
+.PHONY: build-cli
+build-cli:
+	cd $(CLI_PATH) && go build -trimpath -ldflags "-s -w -X github.com/pagopa/payments-cloudo/src/cli/internal/cmd.Version=$(CLI_VERSION)" -o dist/cloudo .
+
+.PHONY: install-cli
+install-cli: build-cli
+	mkdir -p $(CLI_PREFIX)
+	install -m 0755 $(CLI_PATH)/dist/cloudo $(CLI_PREFIX)/cloudo
+	@echo "Installed $(CLI_PREFIX)/cloudo ($(CLI_VERSION)). Make sure $(CLI_PREFIX) is in your PATH."
+
+.PHONY: test-cli
+test-cli:
+	cd $(CLI_PATH) && go vet ./... && go test ./...
+
 .PHONY: test
 test: test-orchestrator test-worker test-agent
 

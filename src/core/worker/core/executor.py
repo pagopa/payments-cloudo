@@ -11,7 +11,7 @@ import tempfile
 import threading
 import time
 from subprocess import CompletedProcess
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from core.config import LOG_STREAM_UPDATE_SECONDS
 
@@ -174,6 +174,7 @@ def run_script(
     kubeconfig_path: Optional[str] = None,
     env: Optional[dict] = None,
     temp_dir: Optional[str] = None,
+    on_line: Optional[Callable[[str], None]] = None,
 ) -> Optional[CompletedProcess[str]]:
     """Run the requested script fetching it from Blob Storage, falling back to the local folder, then GitHub."""
     tmp_path: Optional[str] = None
@@ -371,6 +372,8 @@ def run_script(
                 collected_stdout.append(line)
                 streamed_chars += len(line)
                 logging.debug(f"[{payload.get('exec_id')}] {line.rstrip()}")
+                if on_line is not None:
+                    on_line(line)
                 _push_running_status_if_due()
 
         stdout_data = "".join(collected_stdout)

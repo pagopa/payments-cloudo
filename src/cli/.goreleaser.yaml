@@ -1,0 +1,36 @@
+# GoReleaser config for the cloudo CLI.
+# Run by .github/workflows/release.yml after release-please publishes a `cli-vX.Y.Z` release.
+# CLI_VERSION (X.Y.Z) comes from release-please: the tag prefix `cli-` would otherwise leak
+# into {{ .Version }}.
+version: 2
+
+project_name: cloudo
+
+builds:
+  - id: cloudo
+    main: .
+    binary: cloudo
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w -X github.com/pagopa/payments-cloudo/src/cli/internal/cmd.Version={{ .Env.CLI_VERSION }}
+
+archives:
+  - id: cloudo
+    name_template: "cloudo_{{ .Env.CLI_VERSION }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+
+checksum:
+  name_template: "cloudo_{{ .Env.CLI_VERSION }}_checksums.txt"
+
+# release-please already created the GitHub release (with the changelog): only attach assets.
+release:
+  mode: keep-existing
+
+changelog:
+  disable: true

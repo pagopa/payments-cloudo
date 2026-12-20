@@ -23,6 +23,7 @@
     "src/core/orchestrator": { "component": "orchestrator" },
     "src/core/worker": { "component": "worker" },
     "src/core/cloudo-ui": { "component": "ui" },
-    "src/core/agent": { "component": "agent" }
+    "src/core/agent": { "component": "agent" },
+    "src/cli": { "component": "cli" }
   }
 }

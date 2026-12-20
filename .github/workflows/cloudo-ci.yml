@@ -150,10 +150,36 @@ jobs:
 
   # Single, stable required status check for the ruleset (job names above vary
   # with the matrix; skipped jobs count as passed).
+  cli:
+    name: CLI (Go)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: src/cli/go.mod
+          cache-dependency-path: src/cli/go.sum
+
+      - name: Vet
+        run: go vet ./...
+        working-directory: src/cli
+
+      - name: Test
+        run: go test ./...
+        working-directory: src/cli
+
+      - name: Cross-build smoke test
+        working-directory: src/cli
+        run: |
+          for target in linux/amd64 linux/arm64 darwin/arm64 windows/amd64; do
+            GOOS="${target%/*}" GOARCH="${target#*/}" go build -o /dev/null .
+          done
+
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [ changes, check, build ]
+    needs: [ changes, check, build, cli ]
     runs-on: ubuntu-latest
     steps:
       - name: All required jobs passed

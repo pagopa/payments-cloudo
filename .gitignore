@@ -252,3 +252,6 @@ override.tf.json
 terraform.rc
 
 # End of https://www.toptal.com/developers/gitignore/api/python,zsh
+
+# Local planning notes (not committed)
+develop/
