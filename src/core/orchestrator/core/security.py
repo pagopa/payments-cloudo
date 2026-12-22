@@ -168,7 +168,7 @@ def refresh_session(session: dict) -> Optional[dict]:
 def get_authenticated_user(
     req: HttpRequest,
 ) -> tuple[Optional[dict], Optional[HttpResponse]]:
-    # 1. Check Bearer Token
+    # Check Bearer Token
     auth_header = req.headers.get("Authorization")
     if auth_header and auth_header.startswith("Bearer "):
         token = auth_header.split(" ", 1)[1]
@@ -178,7 +178,7 @@ def get_authenticated_user(
             if refreshed:
                 return refreshed, None
 
-    # 2. Check x-cloudo-key (Personal API Token or Global Secret)
+    # Check x-cloudo-key (Personal API Token or Global Secret)
     cloudo_key = req.headers.get("x-cloudo-key")
     if cloudo_key:
         # Check global secret
@@ -224,7 +224,7 @@ def get_authenticated_user(
         except Exception as e:
             logging.error(f"Error verifying personal API token: {e}")
 
-    # 3. Fallback to x-functions-key (Azure Actions or direct calls)
+    # Fallback to x-functions-key (Azure Actions or direct calls)
     action_key = req.params.get("x-cloudo-key")
     expected_action_key = os.environ.get("CLOUDO_SECRET_KEY")
     if (
